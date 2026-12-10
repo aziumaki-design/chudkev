@@ -38,6 +38,10 @@ h1 span { color: var(--accent); }
 .tag { color: var(--muted); font-size: 13px; }
 .grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.grid.solo { grid-template-columns: minmax(0, 1fr); max-width: 680px; margin: 0 auto; width: 100%; }
+.actions { display: grid; gap: 8px; }
+.actions button { width: 100%; min-height: 46px; font-size: 15px; }
+.actions .sub { font: 400 12px var(--mono); color: inherit; opacity: .75; margin-left: 6px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
 h2 { font: 600 17px/1.2 var(--display); margin: 0; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 h2 small { font: 400 12px var(--mono); color: var(--muted); }
@@ -96,19 +100,19 @@ ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; d
 <div class="wrap">
   <header>
     <h1>Clip<span>forge</span></h1>
-    <div class="tag">Video → GIF on your own device. Nothing is uploaded.</div>
+    <div class="tag">Download, shrink for Discord, or turn into a GIF. All on your own device.</div>
   </header>
 
-  <div class="grid">
+  <div class="grid solo" id="grid">
     <!-- LEFT: source -->
     <section class="card" aria-labelledby="srcH">
       <h2 id="srcH">1 · Video <small id="srcInfo"></small></h2>
       <div class="tabs" role="tablist">
-        <button id="tabFile" class="on" role="tab" aria-selected="true">From file</button>
-        <button id="tabLink" role="tab" aria-selected="false">From link</button>
+        <button id="tabLink" class="on" role="tab" aria-selected="true">From link</button>
+        <button id="tabFile" role="tab" aria-selected="false">From file</button>
       </div>
 
-      <div id="paneFile" class="field">
+      <div id="paneFile" class="field hidden">
         <label class="drop" id="drop" for="fileIn">
           <strong>Drop a video, or tap to pick one</strong>
           <p>MP4, MOV, WebM. Works on iPhone and Android too.</p>
@@ -116,7 +120,7 @@ ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; d
         <input type="file" id="fileIn" accept="video/*,.mp4,.mov,.webm,.mkv,.m4v" class="hidden">
       </div>
 
-      <div id="paneLink" class="field hidden">
+      <div id="paneLink" class="field">
         <div class="row">
           <input type="url" id="linkIn" class="grow" placeholder="https://x.com/…/status/…" autocomplete="off" inputmode="url">
           <button id="linkGo">Download</button>
@@ -124,7 +128,6 @@ ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; d
         <label class="row hint" for="keepVid"><input type="checkbox" id="keepVid" checked> Keep the video in Downloads/Clipforge</label>
         <div class="progress hidden" id="dlProg"><div class="bar"><i></i></div><div class="hint" id="dlText"></div></div>
         <div class="chips hidden" id="vidPick"></div>
-        <button id="saveVid" class="hidden">Save video (MP4)</button>
         <div class="note" id="linkNote"></div>
       </div>
 
@@ -142,17 +145,25 @@ ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; d
         </div>
         <div class="bar" id="trimBar" aria-hidden="true"><i></i></div>
         <div class="stats" id="trimStats"></div>
+        <p class="hint">Trim applies to the GIF and the Discord video. "Save video" always saves the whole original.</p>
+        <div class="actions hidden" id="vidActions">
+          <button id="saveVid">Save video (MP4)<span class="sub" id="saveVidSub"></span></button>
+          <button id="discordBtn">Save under 10 MB for Discord</button>
+          <div class="progress hidden" id="dcProg"><div class="bar"><i></i></div><div class="hint" id="dcText"></div></div>
+          <button id="makeGif" class="on">Make GIF</button>
+          <p class="hint hidden" id="vidHint"></p>
+        </div>
       </div>
     </section>
 
     <!-- RIGHT: settings + result -->
-    <div class="wrap" style="gap:18px">
+    <div class="wrap hidden" style="gap:18px" id="gifCol">
       <section class="card" aria-labelledby="setH">
         <h2 id="setH">2 · GIF settings</h2>
         <div class="field">
           <span class="cap">Frame rate</span>
           <div class="chips" id="fpsChips"></div>
-          <p class="hint">GIF timing counts in hundredths of a second, so 25 and 50 play exactly; 30 plays as 33.</p>
+          <p class="hint">GIF timing counts in hundredths of a second, so 24 plays as an even mix of 4 and 5; 25 and 50 are exact.</p>
         </div>
         <div class="field">
           <span class="cap">Max width (px)</span>
@@ -177,7 +188,7 @@ ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; d
             <label class="row hint" for="loopIn"><input type="checkbox" id="loopIn" checked> Loop forever</label>
           </div>
         </details>
-        <button class="primary" id="go" disabled>Make GIF</button>
+        <button class="primary" id="go" disabled>Create GIF</button>
         <div class="progress hidden" id="prog"><div class="bar"><i></i></div><div class="row" style="justify-content:space-between"><span class="hint" id="progText"></span><button id="cancel" style="min-height:32px;padding:4px 10px">Cancel</button></div></div>
       </section>
 
@@ -498,7 +509,7 @@ function fit(o) {
 
 /* ================= page ================= */
 const $ = (id) => document.getElementById(id);
-const S = { fps: 15, width: 480, sizeMB: 10, quality: "balanced", dither: "ordered", srcName: "", srcKey: "", cap: null, gif: null, gifName: "", savedPath: "" };
+const S = { fps: 24, width: 0, sizeMB: 10, quality: "balanced", dither: "ordered", srcName: "", srcKey: "", cap: null, gif: null, gifName: "", savedPath: "" };
 let worker = null, desk = null, downloads = null, cancelled = false;
 
 function newWorker() {
@@ -519,7 +530,7 @@ function chips(el, items, key, fmt, onPick) {
     el.appendChild(b);
   }
 }
-chips($("fpsChips"), [10, 12, 15, 20, 25, 30, 50], "fps", (v) => v + " fps");
+chips($("fpsChips"), [10, 12, 15, 20, 24, 25, 30, 50], "fps", (v) => v + " fps");
 chips($("wChips"), [320, 400, 480, 640, 800, 0], "width", (v) => v ? String(v) : "Source");
 chips($("sizeChips"), [4, 8, 10, 25, 50, 0], "sizeMB", (v) => v ? v + " MB" : "No limit", () => { $("sizeCustom").value = ""; });
 const QH = { smooth: "Most detail and colour accuracy. Bigger files.", balanced: "Skips tiny frame-to-frame noise and compresses harder. Looks almost the same as Smooth, about 20–30% smaller.", compact: "Smallest files. Fine detail gets slightly streaky." };
@@ -543,8 +554,18 @@ $("tabFile").onclick = () => tab("file"); $("tabLink").onclick = () => tab("link
 /* ---------- loading a video ---------- */
 const vid = $("vid");
 let vidUrl = "";
-function loadBlob(blob, name) {
+function showGif(on) {
+  $("gifCol").classList.toggle("hidden", !on);
+  $("grid").classList.toggle("solo", !on);
+}
+function loadBlob(blob, name, fromLink) {
   if (vidUrl) URL.revokeObjectURL(vidUrl);
+  $("vidActions").classList.toggle("hidden", !fromLink);
+  $("vidHint").classList.add("hidden"); $("dcProg").classList.add("hidden");
+  DC.result = null; DC.busy = false; $("discordBtn").textContent = "Save under 10 MB for Discord"; $("discordBtn").disabled = false;
+  S.fromLink = !!fromLink; $("go").disabled = true;
+  if (fromLink) { lastVideo = { blob, name }; $("saveVidSub").textContent = fmtMB(blob.size); showGif(false); }
+  else { lastVideo = null; showGif(true); }
   vidUrl = URL.createObjectURL(blob);
   S.srcName = name.replace(/\.[^.]+$/, "") || "clip";
   S.srcKey = name + ":" + blob.size + ":" + Date.now();
@@ -557,18 +578,18 @@ vid.addEventListener("loadedmetadata", () => {
   const d = vid.duration;
   if (!isFinite(d) || !vid.videoWidth) { $("srcInfo").textContent = "can't read this video"; return; }
   $("tStart").value = "0";
-  $("tEnd").value = (d <= 20 ? d : 10).toFixed(2);
+  $("tEnd").value = (S.fromLink || d <= 20 ? d : 10).toFixed(2);
   $("tStart").max = $("tEnd").max = d.toFixed(2);
   $("srcInfo").textContent = vid.videoWidth + "×" + vid.videoHeight + " · " + d.toFixed(1) + " s";
   $("go").disabled = false;
   updateStats();
 });
 vid.addEventListener("error", () => { $("srcInfo").textContent = "this browser can't decode that format"; $("go").disabled = true; });
-$("fileIn").onchange = () => { const f = $("fileIn").files[0]; if (f) loadBlob(f, f.name); };
+$("fileIn").onchange = () => { const f = $("fileIn").files[0]; if (f) loadBlob(f, f.name, false); };
 const drop = $("drop");
 ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f && (f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name))) loadBlob(f, f.name); });
+drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f && (f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name))) loadBlob(f, f.name, false); });
 
 /* ---------- trim ---------- */
 function trimVals() {
@@ -581,6 +602,7 @@ function trimVals() {
 function estFrames() { const [a, b] = trimVals(); return Math.max(1, Math.floor((b - a) * Math.min(S.fps, 50) + 1e-6)); }
 function updateStats() {
   if (!vid.duration) return;
+  if (typeof dcStale === "function") dcStale();
   const [a, b] = trimVals(), d = vid.duration;
   const i = $("trimBar").firstElementChild; i.style.left = (a / d * 100) + "%"; i.style.width = ((b - a) / d * 100) + "%";
   const w = S.width ? Math.min(S.width, vid.videoWidth) : vid.videoWidth, h = Math.round(vid.videoHeight * w / vid.videoWidth);
@@ -797,10 +819,8 @@ async function getTweetVideo(url) {
     const name = ((j.tweet.author && j.tweet.author.screen_name) || "x") + "_" + m[1] + (vids.length > 1 ? "_" + (i + 1) : "") + ".mp4";
     try {
       const blob = await fetchWithProgress(src, "Downloading");
-      lastVideo = { blob, name };
-      loadBlob(blob, name);
+      loadBlob(blob, name, true);
       linkBar(1); linkSay("Loaded " + name + " (" + fmtMB(blob.size) + ").");
-      $("saveVid").classList.remove("hidden");
     } catch (e) { linkSay("Download failed: " + (e.message || e), true); }
   };
   if (vids.length === 1) return go(0);
@@ -809,7 +829,15 @@ async function getTweetVideo(url) {
   vids.forEach((v, i) => { const b = document.createElement("button"); b.textContent = "Video " + (i + 1) + (v.duration ? " · " + Math.round(v.duration) + " s" : ""); b.onclick = () => go(i); box.append(b); });
 }
 
-$("saveVid").onclick = () => { if (lastVideo) saveBlob(lastVideo.blob, lastVideo.name, $("dlText")); };
+$("saveVid").onclick = () => { if (lastVideo) saveBlob(lastVideo.blob, lastVideo.name, $("vidHint")); };
+$("makeGif").onclick = () => {
+  const [a, b] = trimVals();
+  $("vidHint").classList.add("hidden");
+  if (vid.duration > 20 && a < 0.05 && b > vid.duration - 0.1) {
+    $("tEnd").value = "10.00"; updateStats();
+    const h = $("vidHint"); h.textContent = "The GIF uses the first 10 s. Change Start and End to pick another part."; h.classList.remove("hidden");
+  }
+  showGif(true); $("gifCol").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); };
 $("linkIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("linkGo").click(); });
 
 function shQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
@@ -822,7 +850,7 @@ $("linkGo").onclick = async () => {
   const url = $("linkIn").value.trim();
   if (!/^https?:\/\/\S+$/i.test(url)) { linkSay("Paste a full link that starts with https://", true); return; }
   if (linkMode !== "desktop") {
-    $("linkGo").disabled = true; $("saveVid").classList.add("hidden");
+    $("linkGo").disabled = true;
     try { await getTweetVideo(url); } finally { $("linkGo").disabled = false; }
     return;
   }
@@ -862,13 +890,197 @@ $("linkGo").onclick = async () => {
     say("Loading into the editor…");
     const bytes = await desk.fs.readFile(path);
     const name = path.split("/").pop();
-    loadBlob(new Blob([bytes], { type: "video/mp4" }), name);
+    loadBlob(new Blob([bytes], { type: "video/mp4" }), name, true);
     bar.style.width = "100%";
     say($("keepVid").checked ? "Saved to Downloads/Clipforge/" + name : "Loaded " + name);
   } catch (e) {
     say("Download failed: " + (e && e.message || e), true);
   } finally { $("linkGo").disabled = false; }
 };
+
+/* ---------- Discord export: H.264 + AAC MP4 under 10 MB, encoded on the device ---------- */
+const DC = { result: null, busy: false };
+const DC_LIMIT = 9.6e6;            // bytes; Discord's free limit is 10 MB, keep a safety margin
+const DC_LIBS = ["https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js", "https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"];
+let dcLibs = null;
+function loadScript(src) { return new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = () => rej(new Error("couldn't load the video tools, check your connection")); document.head.append(el); }); }
+function loadDcLibs() { return dcLibs || (dcLibs = Promise.all(DC_LIBS.map(loadScript)).catch((e) => { dcLibs = null; throw e; })); }
+const dcSay = (t, f, bad) => { $("dcProg").classList.remove("hidden"); const x = $("dcText"); x.textContent = t; x.style.color = bad ? "var(--bad)" : ""; if (f != null) $("dcProg").querySelector("i").style.width = Math.round(f * 100) + "%"; };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+async function demux(blob) {
+  const buf = await blob.arrayBuffer(); buf.fileStart = 0;
+  const file = MP4Box.createFile(); const d = { file, v: null, a: null, vs: [], as: [] };
+  let err = null;
+  file.onError = (e) => { err = e; };
+  file.onReady = (info) => {
+    d.v = info.videoTracks[0] || null; d.a = info.audioTracks[0] || null;
+    if (d.v) file.setExtractionOptions(d.v.id, "v", { nbSamples: 1e9 });
+    if (d.a) file.setExtractionOptions(d.a.id, "a", { nbSamples: 1e9 });
+    file.start();
+  };
+  file.onSamples = (id, user, samples) => { const t = user === "v" ? d.vs : d.as; for (const x of samples) t.push(x); };
+  file.appendBuffer(buf); file.flush();
+  for (let i = 0; i < 50 && d.v && d.vs.length < d.v.nb_samples; i++) await tick();
+  if (err || !d.v) throw new Error("this file isn't a readable MP4");
+  return d;
+}
+function boxDesc(file, id) {
+  for (const e of file.getTrackById(id).mdia.minf.stbl.stsd.entries) {
+    const b = e.avcC || e.hvcC;
+    if (b) { const ds = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); b.write(ds); return new Uint8Array(ds.buffer, 8); }
+  }
+  return undefined;
+}
+function aacDesc(file, id) { try { return file.getTrackById(id).mdia.minf.stbl.stsd.entries[0].esds.esd.descs[0].descs[0].data; } catch (_) { return undefined; } }
+
+async function pickAvc(w, h, fps, bitrate) {
+  for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
+    const cfg = { codec, width: w, height: h, bitrate: Math.round(bitrate), framerate: fps, bitrateMode: "variable", latencyMode: "quality", avc: { format: "avc" } };
+    try { const r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (_) {}
+  }
+  return null;
+}
+// largest size (even numbers, no upscaling) that keeps enough bits per pixel to look clean
+function pickSize(srcW, srcH, fps, vbr) {
+  const maxPix = vbr / (fps * 0.075);
+  let sc = Math.min(1, Math.sqrt(maxPix / (srcW * srcH)), 1920 / Math.max(srcW, srcH));
+  if (Math.min(srcW, srcH) * sc < 240) sc = Math.min(1, 240 / Math.min(srcW, srcH));
+  return [Math.max(2, Math.round(srcW * sc / 2) * 2), Math.max(2, Math.round(srcH * sc / 2) * 2)];
+}
+
+async function audioPlan(d, a, b, budget) {
+  if (!d.a || !d.as.length || !/^mp4a/.test(d.a.codec)) return null;
+  const ats = d.a.timescale, sel = d.as.filter((x) => x.cts / ats >= a - 0.001 && x.cts / ats < b);
+  if (!sel.length) return null;
+  const sr = d.a.audio.sample_rate, ch = d.a.audio.channel_count, desc = aacDesc(d.file, d.a.id);
+  const pass = sel.map((x) => ({ data: x.data, ts: Math.round((x.cts / ats - a) * 1e6), dur: Math.round(x.duration / ats * 1e6) }));
+  let bytes = sel.reduce((n, x) => n + x.size, 0);
+  const plan = { chunks: pass, bytes, cfg: { codec: d.a.codec, sampleRate: sr, numberOfChannels: ch, description: desc }, sr, ch };
+  if (bytes <= budget * 0.22 || !("AudioEncoder" in window) || !("AudioDecoder" in window)) return plan;
+  // audio would eat too much of 10 MB: re-encode it at a lower bitrate
+  const dur = b - a, br = Math.max(32000, Math.min(96000, Math.floor(budget * 0.15 * 8 / dur / 8000) * 8000));
+  const ecfg = { codec: "mp4a.40.2", sampleRate: sr, numberOfChannels: ch, bitrate: br };
+  try { if (!(await AudioEncoder.isConfigSupported(ecfg)).supported) return plan; } catch (_) { return plan; }
+  const out = []; let meta = null, err = null;
+  const enc = new AudioEncoder({ output: (c, m) => { const u = new Uint8Array(c.byteLength); c.copyTo(u); out.push({ data: u, ts: c.timestamp, dur: c.duration }); if (m && m.decoderConfig && !meta) meta = m.decoderConfig; }, error: (e) => { err = e; } });
+  enc.configure(ecfg);
+  const dec = new AudioDecoder({ output: (ad) => { enc.encode(ad); ad.close(); }, error: (e) => { err = e; } });
+  dec.configure({ codec: d.a.codec, sampleRate: sr, numberOfChannels: ch, description: desc });
+  for (const c of pass) { dec.decode(new EncodedAudioChunk({ type: "key", timestamp: c.ts, duration: c.dur, data: c.data })); if (dec.decodeQueueSize > 50) await tick(); }
+  await dec.flush(); await enc.flush(); dec.close(); enc.close();
+  if (err || !out.length) return plan;
+  bytes = out.reduce((n, x) => n + x.data.length, 0);
+  return { chunks: out, bytes, cfg: Object.assign({ codec: "mp4a.40.2", sampleRate: sr, numberOfChannels: ch }, meta || {}), sr, ch };
+}
+
+async function encodeVideoPass(d, aud, a, b, fps, cfg, srcFps, pass) {
+  const ts = d.v.timescale, srcW = d.v.video.width, srcH = d.v.video.height;
+  const muxer = new Mp4Muxer.Muxer({
+    target: new Mp4Muxer.ArrayBufferTarget(),
+    video: { codec: "avc", width: cfg.width, height: cfg.height, frameRate: Math.round(fps) },
+    audio: aud ? { codec: "aac", sampleRate: aud.sr, numberOfChannels: aud.ch } : undefined,
+    fastStart: "in-memory", firstTimestampBehavior: "offset",
+  });
+  let err = null, kept = 0, nextT = a;
+  const step = 1 / fps, slack = 0.5 / srcFps, keyEvery = Math.max(1, Math.round(fps * 2));
+  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { err = e; } });
+  enc.configure(cfg);
+  const scale = cfg.width !== srcW || cfg.height !== srcH;
+  const cv = scale ? new OffscreenCanvas(cfg.width, cfg.height) : null, cx = cv && cv.getContext("2d");
+  if (cx) { cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high"; }
+  const dec = new VideoDecoder({
+    output: (fr) => {
+      const t = fr.timestamp / 1e6;
+      if (t < a - slack || t >= b || t < nextT - slack) { fr.close(); return; }
+      nextT += step; if (nextT < t) nextT = t + step;
+      const tOut = Math.max(0, Math.round((t - a) * 1e6));
+      let f2;
+      if (cx) { cx.drawImage(fr, 0, 0, cfg.width, cfg.height); f2 = new VideoFrame(cv, { timestamp: tOut }); }
+      else f2 = new VideoFrame(fr, { timestamp: tOut });
+      fr.close();
+      enc.encode(f2, { keyFrame: kept % keyEvery === 0 }); f2.close(); kept++;
+    },
+    error: (e) => { err = e; },
+  });
+  dec.configure({ codec: d.v.codec, codedWidth: srcW, codedHeight: srcH, description: boxDesc(d.file, d.v.id) });
+  const vs = d.vs; let i0 = 0;
+  for (let i = 0; i < vs.length; i++) if (vs[i].is_sync && vs[i].cts / ts <= a + 1e-3) i0 = i;
+  let last = vs.length;
+  for (let i = i0; i < vs.length; i++) if (vs[i].dts / ts > b + 1) { last = i; break; }
+  for (let i = i0; i < last; i++) {
+    if (err) throw err;
+    const x = vs[i];
+    dec.decode(new EncodedVideoChunk({ type: x.is_sync ? "key" : "delta", timestamp: Math.round(x.cts / ts * 1e6), duration: Math.round(x.duration / ts * 1e6), data: x.data }));
+    while (dec.decodeQueueSize > 6 || enc.encodeQueueSize > 6) { await tick(); if (err) throw err; }
+    if ((i & 7) === 0) dcSay((pass > 1 ? "Pass " + pass + ": " : "") + "compressing " + Math.round((i - i0) / (last - i0) * 100) + "%", (i - i0) / (last - i0));
+  }
+  await dec.flush(); await enc.flush(); dec.close(); enc.close();
+  if (err) throw err;
+  if (aud) aud.chunks.forEach((c, i) => muxer.addAudioChunkRaw(c.data, "key", c.ts, c.dur, i === 0 ? { decoderConfig: aud.cfg } : undefined));
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: "video/mp4" });
+}
+
+async function discordExport() {
+  const src = lastVideo; if (!src) return;
+  const [a, b] = trimVals(), whole = a < 0.05 && b > vid.duration - 0.1;
+  const name = src.name.replace(/\.[^.]+$/, "") + "_discord.mp4";
+  if (whole && src.blob.size <= DC_LIMIT) return { blob: src.blob, name, note: "Already under 10 MB, so it's the original, untouched." };
+  if (!("VideoEncoder" in window && "VideoDecoder" in window && "OffscreenCanvas" in window)) throw new Error("this browser can't encode video. Update it (Safari 16.4+, Chrome, Edge, Firefox 130+)");
+  dcSay("Loading video tools…", 0);
+  await loadDcLibs();
+  dcSay("Reading the video…", 0);
+  const d = await demux(src.blob);
+  const ts = d.v.timescale, n = d.vs.length;
+  const spanS = (d.vs.reduce((m, x) => Math.max(m, x.cts), 0) - d.vs.reduce((m, x) => Math.min(m, x.cts), Infinity)) / ts;
+  const srcFps = n > 1 && spanS > 0 ? (n - 1) / spanS : 30;
+  const fps = Math.min(24, Math.round(srcFps * 100) / 100), dur = b - a;
+  const aud = await audioPlan(d, a, b, DC_LIMIT);
+  const aBytes = aud ? aud.bytes : 0;
+  let vbr = (DC_LIMIT * 0.97 - aBytes - 40000) * 8 / dur;
+  if (vbr < 150000) throw new Error("too long to look decent in 10 MB. Trim it to about " + Math.floor((DC_LIMIT * 0.9 - aBytes / dur * 30) * 8 / 400000) + " s or less");
+  vbr = Math.min(vbr, 8e6);
+  let best = null, tooBig = null;
+  for (let pass = 1; pass <= 4; pass++) {
+    const [w, h] = pickSize(d.v.video.width, d.v.video.height, fps, vbr);
+    const cfg = await pickAvc(w, h, fps, vbr);
+    if (!cfg) throw new Error("this device can't encode H.264 video");
+    const out = await encodeVideoPass(d, aud, a, b, fps, cfg, srcFps, pass);
+    const info = { w, h, fps, kbps: Math.round(vbr / 1000) };
+    if (out.size <= DC_LIMIT) {
+      if (!best || out.size > best.blob.size) best = { blob: out, info };
+      if (out.size > DC_LIMIT * 0.9 || vbr >= 8e6) break;           // close enough to the limit: done
+      vbr = Math.min(8e6, vbr * Math.min(1.6, (DC_LIMIT * 0.95 - aBytes) / Math.max(1, out.size - aBytes)));   // undershot: spend more
+      if (tooBig && vbr >= tooBig) break;
+    } else {
+      tooBig = vbr;
+      vbr = vbr * (DC_LIMIT * 0.93 - aBytes) / Math.max(1, out.size - aBytes);
+      if (best && vbr <= best.info.kbps * 1000) break;
+    }
+  }
+  if (!best) throw new Error("couldn't get it under 10 MB. Trim it shorter and try again");
+  const i = best.info;
+  return { blob: best.blob, name, note: i.w + "×" + i.h + " · " + Math.round(i.fps * 10) / 10 + " fps · H.264 + AAC MP4. Plays on iPhone, Android, Discord and the web." };
+}
+
+$("discordBtn").onclick = async () => {
+  const key = trimVals().join(",");
+  if (DC.result && DC.result.key === key) { saveBlob(DC.result.blob, DC.result.name, $("vidHint")); return; }
+  DC.result = null;
+  if (DC.busy || !lastVideo) return;
+  DC.busy = true; $("discordBtn").disabled = true; $("vidHint").classList.add("hidden");
+  try {
+    const r = await discordExport();
+    if (!r) return;
+    r.key = key; DC.result = r;
+    dcSay(r.note, 1);
+    $("discordBtn").textContent = "Save Discord video (" + fmtMB(r.blob.size) + ")";
+  } catch (e) {
+    dcSay("Couldn't make the Discord version: " + (e && e.message || e), 0, true);
+  } finally { DC.busy = false; $("discordBtn").disabled = false; }
+};
+function dcStale() { if (DC.result && !DC.busy && DC.result.key !== trimVals().join(",")) { $("discordBtn").textContent = "Save under 10 MB for Discord"; $("dcProg").classList.add("hidden"); } }
 
 /* ---------- capabilities ---------- */
 function drawIcon() {
@@ -886,7 +1098,6 @@ function drawIcon() {
     if (desk && desk.fs && desk.childProcess) {
       desk.app.dock.setIcon(drawIcon()).catch(() => {});
       linkMode = "desktop"; linkNote("desktop"); $("linkGo").disabled = false;
-      tab("link");
     } else if (desk && desk.install) {
       const st = await desk.install.state();
       if (st === "available") linkNote("installable");
