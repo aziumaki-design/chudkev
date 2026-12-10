@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipforge</title>
+<meta name="claude:search" content="A video to GIF converter that runs entirely on the device, phones included. Pick or drop a video, trim it, choose frame rate, width and a maximum file size, and it encodes a compact looping GIF that plays everywhere, including Discord. In its installed desktop app it can also download videos from links with yt-dlp.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: a two-column workbench. Left = source + trim, right = settings + result. Stacks to one column on phones. */
+:root {
+  --ink: #0f1013;
+  --panel: #17191e;
+  --raise: #1f2228;
+  --line: #2b2f37;
+  --text: #ecebe6;
+  --muted: #9095a0;
+  --accent: #ff6a3d;
+  --accent-ink: #1a0b05;
+  --ok: #5fd39a;
+  --warn: #f2c14e;
+  --bad: #ff5d6c;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 var(--body); }
+body { padding: 20px 16px 48px; }
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font: 800 30px/1.1 var(--display); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h1 span { color: var(--accent); }
+.tag { color: var(--muted); font-size: 13px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+h2 { font: 600 17px/1.2 var(--display); margin: 0; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+h2 small { font: 400 12px var(--mono); color: var(--muted); }
+label.cap, .cap { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.tabs { display: flex; gap: 6px; background: var(--ink); padding: 4px; border-radius: 10px; border: 1px solid var(--line); }
+.tabs button { flex: 1; }
+button, .btn { font: 600 14px var(--body); color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 9px; padding: 9px 14px; cursor: pointer; min-height: 40px; touch-action: manipulation; }
+button:hover:not(:disabled) { border-color: #3c414b; background: #262a31; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 16px; min-height: 48px; }
+button.primary:hover:not(:disabled) { background: #ff7f58; border-color: #ff7f58; }
+.drop { border: 1.5px dashed #3a3f49; border-radius: 12px; padding: 26px 16px; text-align: center; display: grid; gap: 8px; place-items: center; cursor: pointer; background: var(--ink); transition: border-color .15s, background .15s; }
+.drop.over { border-color: var(--accent); background: #1b1310; }
+.drop strong { font: 600 16px var(--display); }
+.drop p { margin: 0; color: var(--muted); font-size: 13px; }
+input[type=text], input[type=url], input[type=number] { font: 15px var(--body); color: var(--text); background: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; min-height: 40px; width: 100%; min-width: 0; }
+input[type=number] { font-family: var(--mono); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > * { min-width: 0; }
+.grow { flex: 1 1 160px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { padding: 7px 11px; min-height: 36px; font: 500 13px var(--mono); }
+.field { display: grid; gap: 7px; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.hint b { color: var(--text); font-weight: 600; }
+video { width: 100%; max-height: 52vh; background: #000; border-radius: 10px; display: block; }
+.trim { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trim .field > .row { flex-wrap: nowrap; }
+.trim input { flex: 1; }
+.trim button { padding: 7px 10px; min-height: 40px; font-size: 13px; white-space: nowrap; }
+.bar { position: relative; height: 8px; background: var(--ink); border-radius: 99px; border: 1px solid var(--line); overflow: hidden; }
+.bar i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 99px; }
+.stats { display: flex; gap: 6px 16px; flex-wrap: wrap; font: 13px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats b { color: var(--text); font-weight: 500; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--mono); padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.pill.ok { color: var(--ok); border-color: #2c5b45; }
+.pill.warn { color: var(--warn); border-color: #5d4c22; }
+.pill.bad { color: var(--bad); border-color: #63303a; }
+.progress { display: grid; gap: 6px; }
+.progress .bar { height: 10px; }
+.progress .bar i { left: 0; width: 0%; transition: width .2s; }
+.result img { max-width: 100%; border-radius: 10px; display: block; margin: 0 auto; background: repeating-conic-gradient(#1c1e23 0 25%, #23262c 0 50%) 0 0 / 16px 16px; }
+.empty { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 10px; border: 1px dashed var(--line); border-radius: 12px; }
+.note { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--ink); border: 1px solid var(--line); color: var(--muted); }
+.note.bad { border-color: #63303a; color: #ffb3bb; }
+.hidden { display: none !important; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details[open] summary { margin-bottom: 8px; }
+ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Clip<span>forge</span></h1>
+    <div class="tag">Video → GIF on your own device. Nothing is uploaded.</div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: source -->
+    <section class="card" aria-labelledby="srcH">
+      <h2 id="srcH">1 · Video <small id="srcInfo"></small></h2>
+      <div class="tabs" role="tablist">
+        <button id="tabFile" class="on" role="tab" aria-selected="true">From file</button>
+        <button id="tabLink" role="tab" aria-selected="false">From link</button>
+      </div>
+
+      <div id="paneFile" class="field">
+        <label class="drop" id="drop" for="fileIn">
+          <strong>Drop a video, or tap to pick one</strong>
+          <p>MP4, MOV, WebM. Works on iPhone and Android too.</p>
+        </label>
+        <input type="file" id="fileIn" accept="video/*,.mp4,.mov,.webm,.mkv,.m4v" class="hidden">
+      </div>
+
+      <div id="paneLink" class="field hidden">
+        <div class="row">
+          <input type="url" id="linkIn" class="grow" placeholder="https://x.com/…/status/…" autocomplete="off" inputmode="url">
+          <button id="linkGo">Download</button>
+        </div>
+        <label class="row hint" for="keepVid"><input type="checkbox" id="keepVid" checked> Keep the video in Downloads/Clipforge</label>
+        <div class="progress hidden" id="dlProg"><div class="bar"><i></i></div><div class="hint" id="dlText"></div></div>
+        <div class="chips hidden" id="vidPick"></div>
+        <button id="saveVid" class="hidden">Save video (MP4)</button>
+        <div class="note" id="linkNote"></div>
+      </div>
+
+      <div id="editor" class="field hidden">
+        <video id="vid" controls playsinline muted preload="auto"></video>
+        <div class="trim">
+          <div class="field">
+            <label class="cap" for="tStart">Start (s)</label>
+            <div class="row"><input type="number" id="tStart" min="0" step="0.05" value="0"><button id="setStart">Here</button></div>
+          </div>
+          <div class="field">
+            <label class="cap" for="tEnd">End (s)</label>
+            <div class="row"><input type="number" id="tEnd" min="0" step="0.05" value="0"><button id="setEnd">Here</button></div>
+          </div>
+        </div>
+        <div class="bar" id="trimBar" aria-hidden="true"><i></i></div>
+        <div class="stats" id="trimStats"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: settings + result -->
+    <div class="wrap" style="gap:18px">
+      <section class="card" aria-labelledby="setH">
+        <h2 id="setH">2 · GIF settings</h2>
+        <div class="field">
+          <span class="cap">Frame rate</span>
+          <div class="chips" id="fpsChips"></div>
+          <p class="hint">GIF timing counts in hundredths of a second, so 25 and 50 play exactly; 30 plays as 33.</p>
+        </div>
+        <div class="field">
+          <span class="cap">Max width (px)</span>
+          <div class="chips" id="wChips"></div>
+        </div>
+        <div class="field">
+          <span class="cap">Max file size</span>
+          <div class="chips" id="sizeChips"></div>
+          <div class="row"><input type="number" id="sizeCustom" min="0.2" step="0.1" placeholder="Custom MB" style="max-width:140px"><span class="hint">Discord: 10 MB without Nitro.</span></div>
+        </div>
+        <div class="field">
+          <span class="cap">Look</span>
+          <div class="chips" id="qChips"></div>
+          <p class="hint" id="qHint"></p>
+        </div>
+        <details>
+          <summary>More options</summary>
+          <div class="field">
+            <span class="cap">Dithering</span>
+            <div class="chips" id="dChips"></div>
+            <p class="hint">Pattern stays still between frames, so it compresses best. Diffusion is smoother on gradients but larger.</p>
+            <label class="row hint" for="loopIn"><input type="checkbox" id="loopIn" checked> Loop forever</label>
+          </div>
+        </details>
+        <button class="primary" id="go" disabled>Make GIF</button>
+        <div class="progress hidden" id="prog"><div class="bar"><i></i></div><div class="row" style="justify-content:space-between"><span class="hint" id="progText"></span><button id="cancel" style="min-height:32px;padding:4px 10px">Cancel</button></div></div>
+      </section>
+
+      <section class="card result" aria-labelledby="resH">
+        <h2 id="resH">3 · Result <span id="resPill"></span></h2>
+        <div class="empty" id="resEmpty">Your GIF shows up here.</div>
+        <img id="resImg" class="hidden" alt="Generated GIF preview">
+        <div class="stats hidden" id="resStats"></div>
+        <div class="row hidden" id="resActions">
+          <button class="primary grow" id="save">Save GIF</button>
+          <button id="showDir" class="hidden">Show in folder</button>
+        </div>
+        <p class="hint hidden" id="saveHint"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= GIF encoder worker (runs off the main thread) ================= */
+const workerSrc = String.raw`
+"use strict";
+let SW = 0, SH = 0, SFPS = 0, frames = [];
+const BAYER = (() => { const m=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21]; return Float32Array.from(m, v => (v + 0.5) / 64 - 0.5); })();
+
+onmessage = (e) => {
+  const m = e.data;
+  if (m.type === "reset") { SW = m.w; SH = m.h; SFPS = m.fps; frames = []; }
+  else if (m.type === "frame") { frames.push(new Uint8Array(m.buf)); }
+  else if (m.type === "encode") {
+    try { const r = fit(m.opts); postMessage({ type: "done", gif: r.bytes.buffer, info: r.info }, [r.bytes.buffer]); }
+    catch (err) { postMessage({ type: "error", message: String(err && err.message || err) }); }
+  }
+};
+
+/* ---------- area-average downscale RGBA(SW x SH) -> RGB(W x H) ---------- */
+function makeScaler(W, H) {
+  if (W === SW && H === SH) return (src, out) => { for (let i = 0, j = 0, n = W * H; i < n; i++, j += 3) { const k = i * 4; out[j] = src[k]; out[j+1] = src[k+1]; out[j+2] = src[k+2]; } };
+  function weights(sn, dn) {
+    const s = sn / dn, start = new Int32Array(dn), len = new Int32Array(dn), ws = [];
+    for (let d = 0; d < dn; d++) {
+      const a = d * s, b = Math.min(sn, (d + 1) * s), i0 = Math.floor(a), i1 = Math.min(sn, Math.ceil(b));
+      start[d] = i0; len[d] = i1 - i0;
+      for (let i = i0; i < i1; i++) ws.push((Math.min(b, i + 1) - Math.max(a, i)) / (b - a));
+    }
+    return { start, len, w: Float32Array.from(ws) };
+  }
+  const hx = weights(SW, W), vy = weights(SH, H), tmp = new Float32Array(W * SH * 3);
+  return (src, out) => {
+    for (let y = 0; y < SH; y++) {
+      let wi = 0; const row = y * SW * 4, trow = y * W * 3;
+      for (let x = 0; x < W; x++) {
+        let r = 0, g = 0, b = 0; const s0 = hx.start[x], n = hx.len[x];
+        for (let k = 0; k < n; k++) { const w = hx.w[wi++], p = row + (s0 + k) * 4; r += src[p] * w; g += src[p+1] * w; b += src[p+2] * w; }
+        const t = trow + x * 3; tmp[t] = r; tmp[t+1] = g; tmp[t+2] = b;
+      }
+    }
+    let wi = 0;
+    for (let y = 0; y < H; y++) {
+      const s0 = vy.start[y], n = vy.len[y], orow = y * W * 3;
+      for (let x3 = 0; x3 < W * 3; x3++) out[orow + x3] = 0;
+      for (let k = 0; k < n; k++) {
+        const w = vy.w[wi + k], trow = (s0 + k) * W * 3;
+        for (let x3 = 0; x3 < W * 3; x3++) out[orow + x3] += tmp[trow + x3] * w;
+      }
+      wi += n;
+    }
+  };
+}
+
+/* ---------- palette: weighted median cut on a 15-bit histogram + k-means refinement ---------- */
+function buildPalette(sel, K) {
+  const cnt = new Float64Array(32768), sr = new Float64Array(32768), sg = new Float64Array(32768), sb = new Float64Array(32768);
+  const px = SW * SH, budget = 2500000, step = Math.max(1, Math.floor(px * sel.length / budget));
+  for (const fi of sel) {
+    const f = frames[fi];
+    for (let i = (fi * 7) % step; i < px; i += step) {
+      const p = i * 4, r = f[p], g = f[p+1], b = f[p+2], k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      cnt[k]++; sr[k] += r; sg[k] += g; sb[k] += b;
+    }
+  }
+  const ids = [];
+  for (let k = 0; k < 32768; k++) if (cnt[k] > 0) ids.push(k);
+  const n = ids.length, mr = new Float32Array(32768), mg = new Float32Array(32768), mb = new Float32Array(32768), wt = new Float32Array(32768);
+  for (const k of ids) { mr[k] = sr[k] / cnt[k]; mg[k] = sg[k] / cnt[k]; mb[k] = sb[k] / cnt[k]; wt[k] = Math.pow(cnt[k], 0.72); }
+  const arr = Int32Array.from(ids);
+  const boxes = [{ s: 0, e: n }];
+  const CH = [mr, mg, mb], CW = [1.0, 1.2, 0.85];
+  function score(bx) {
+    if (bx.e - bx.s < 2) return { sc: -1 };
+    let lo = [1e9,1e9,1e9], hi = [-1,-1,-1], ws = 0;
+    for (let i = bx.s; i < bx.e; i++) { const k = arr[i]; ws += wt[k]; for (let c = 0; c < 3; c++) { const v = CH[c][k]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; } }
+    let best = 0, rng = -1;
+    for (let c = 0; c < 3; c++) { const r = (hi[c] - lo[c]) * CW[c]; if (r > rng) { rng = r; best = c; } }
+    return { sc: ws * rng * rng, ch: best };
+  }
+  for (const b of boxes) Object.assign(b, score(b));
+  while (boxes.length < K) {
+    let bi = -1, bs = 0;
+    for (let i = 0; i < boxes.length; i++) if (boxes[i].sc > bs) { bs = boxes[i].sc; bi = i; }
+    if (bi < 0) break;
+    const bx = boxes[bi], ch = CH[bx.ch];
+    const sub = Array.from(arr.subarray(bx.s, bx.e)).sort((a, b) => ch[a] - ch[b]);
+    let tot = 0; for (const k of sub) tot += wt[k];
+    let acc = 0, cut = 1;
+    for (let i = 0; i < sub.length - 1; i++) { acc += wt[sub[i]]; if (acc >= tot / 2) { cut = i + 1; break; } cut = i + 1; }
+    for (let i = 0; i < sub.length; i++) arr[bx.s + i] = sub[i];
+    const a = { s: bx.s, e: bx.s + cut }, b = { s: bx.s + cut, e: bx.e };
+    Object.assign(a, score(a)); Object.assign(b, score(b));
+    boxes.splice(bi, 1, a, b);
+  }
+  let P = boxes.length; const pr = new Float64Array(P), pg = new Float64Array(P), pb = new Float64Array(P);
+  boxes.forEach((bx, i) => { let c = 0, r = 0, g = 0, b = 0; for (let j = bx.s; j < bx.e; j++) { const k = arr[j]; c += cnt[k]; r += sr[k]; g += sg[k]; b += sb[k]; } pr[i] = r / c; pg[i] = g / c; pb[i] = b / c; });
+  // k-means refinement over the histogram bins
+  const ar = new Float64Array(P), ag = new Float64Array(P), ab = new Float64Array(P), aw = new Float64Array(P);
+  for (let it = 0; it < 4; it++) {
+    ar.fill(0); ag.fill(0); ab.fill(0); aw.fill(0);
+    for (const k of ids) {
+      const r = mr[k], g = mg[k], b = mb[k]; let bd = 1e18, bj = 0;
+      for (let j = 0; j < P; j++) { const dr = r - pr[j], dg = g - pg[j], db = b - pb[j], d = 3*dr*dr + 4*dg*dg + 2*db*db; if (d < bd) { bd = d; bj = j; } }
+      const w = wt[k]; ar[bj] += r * w; ag[bj] += g * w; ab[bj] += b * w; aw[bj] += w;
+    }
+    for (let j = 0; j < P; j++) if (aw[j] > 0) { pr[j] = ar[j] / aw[j]; pg[j] = ag[j] / aw[j]; pb[j] = ab[j] / aw[j]; }
+  }
+  const pal = new Uint8Array(256 * 3);
+  for (let j = 0; j < P; j++) { pal[j*3] = Math.round(pr[j]); pal[j*3+1] = Math.round(pg[j]); pal[j*3+2] = Math.round(pb[j]); }
+  // typical spacing between palette colours, used to size the ordered dither
+  let nn = 0;
+  for (let j = 0; j < P; j++) { let bd = 1e18; for (let i = 0; i < P; i++) if (i !== j) { const dr = pal[j*3]-pal[i*3], dg = pal[j*3+1]-pal[i*3+1], db = pal[j*3+2]-pal[i*3+2], d = dr*dr+dg*dg+db*db; if (d < bd) bd = d; } nn += Math.sqrt(bd); }
+  return { pal, P, spacing: P > 1 ? nn / P : 32 };
+}
+
+/* ---------- GIF LZW (classic hashed encoder, 8-bit) ---------- */
+const HSIZE = 5003, htab = new Int32Array(HSIZE), codetab = new Int32Array(HSIZE);
+let obuf = new Uint8Array(1 << 20), olen = 0;
+function obyte(b) { if (olen >= obuf.length) { const n = new Uint8Array(obuf.length * 2); n.set(obuf); obuf = n; } obuf[olen++] = b; }
+let LZ = null; // lossy context: { bw, x0, y0, W, rgb, disp, pal, thr2, allowT }
+function lzw(px, len) {
+  olen = 0;
+  const CLEAR = 256, EOI = 257, L = LZ;
+  let nBits = 9, maxcode = 511, freeEnt = 258, clearFlg = false, cur = 0, curBits = 0;
+  function out(code) {
+    cur |= code << curBits; curBits += nBits;
+    while (curBits >= 8) { obyte(cur & 255); cur >>>= 8; curBits -= 8; }
+    if (freeEnt > maxcode || clearFlg) {
+      if (clearFlg) { nBits = 9; maxcode = 511; clearFlg = false; }
+      else { nBits++; maxcode = nBits === 12 ? 4096 : (1 << nBits) - 1; }
+    }
+    if (code === EOI) { while (curBits > 0) { obyte(cur & 255); cur >>>= 8; curBits -= 8; } }
+  }
+  // returns slot index if (ent,c) is in the table, else -(free slot)-1
+  function find(c, ent) {
+    const fcode = (c << 12) + ent; let h = (c << 4) ^ ent;
+    if (htab[h] === fcode) return h;
+    if (htab[h] >= 0) {
+      const disp = h === 0 ? 1 : HSIZE - h;
+      do { h -= disp; if (h < 0) h += HSIZE; if (htab[h] === fcode) return h; } while (htab[h] >= 0);
+    }
+    return -h - 1;
+  }
+  htab.fill(-1); out(CLEAR);
+  let ent = px[0];
+  for (let i = 1; i < len; i++) {
+    let c = px[i], h = find(c, ent);
+    if (h >= 0) { ent = codetab[h]; continue; }
+    if (L) {
+      // lossy: reuse a neighbour's colour (or "unchanged") if it extends the current string and looks close enough
+      const xi = i % L.bw, p = (L.y0 + ((i / L.bw) | 0)) * L.W + L.x0 + xi, q = p * 3;
+      const tr = L.rgb[q], tg = L.rgb[q + 1], tb = L.rgb[q + 2];
+      let alt = -1;
+      for (let k = 0; k < 3 && alt < 0; k++) {
+        const cand = k === 0 ? (xi > 0 ? px[i - 1] : -1) : k === 1 ? (i >= L.bw ? px[i - L.bw] : -1) : (L.allowT ? 255 : -1);
+        if (cand < 0 || cand === c) continue;
+        const ci = cand === 255 ? L.disp[p] : cand;
+        const dr = tr - L.pal[ci * 3], dg = tg - L.pal[ci * 3 + 1], db = tb - L.pal[ci * 3 + 2];
+        if (3 * dr * dr + 4 * dg * dg + 2 * db * db > L.thr2) continue;
+        const hh = find(cand, ent);
+        if (hh >= 0) { alt = hh; px[i] = cand; }
+      }
+      if (alt >= 0) { ent = codetab[alt]; continue; }
+    }
+    out(ent);
+    if (freeEnt < 4096) { codetab[-h - 1] = freeEnt++; htab[-h - 1] = (c << 12) + ent; }
+    else { htab.fill(-1); freeEnt = 258; clearFlg = true; out(CLEAR); }
+    ent = c;
+  }
+  out(ent); out(EOI);
+  // pack into 255-byte sub-blocks
+  const blocks = new Uint8Array(1 + olen + Math.ceil(olen / 255) + 1);
+  let j = 0; blocks[j++] = 8;
+  for (let i = 0; i < olen; i += 255) { const n = Math.min(255, olen - i); blocks[j++] = n; blocks.set(obuf.subarray(i, i + n), j); j += n; }
+  blocks[j++] = 0;
+  return blocks.subarray(0, j);
+}
+
+/* ---------- one full encode at a given width / fps / tolerance ---------- */
+function encodeOnce(W, F, T, Lq, o, attempt) {
+  const H = Math.max(1, Math.round(SH * W / SW));
+  const dur = frames.length / SFPS;
+  const nOut = Math.max(1, Math.floor(dur * F + 1e-6));
+  const sel = []; for (let k = 0; k < nOut; k++) sel.push(Math.min(frames.length - 1, Math.round(k * SFPS / F)));
+  const uniq = [...new Set(sel)];
+  const { pal, P, spacing } = buildPalette(uniq, 255);
+  const TRANS = 255;
+  const lut = new Int16Array(262144).fill(-1);
+  function nearest(r, g, b) {
+    const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2); let v = lut[key];
+    if (v >= 0) return v;
+    const cr = (r & 252) + 2, cg = (g & 252) + 2, cb = (b & 252) + 2; let bd = 1e18;
+    for (let j = 0; j < P; j++) { const dr = cr - pal[j*3], dg = cg - pal[j*3+1], db = cb - pal[j*3+2], d = 3*dr*dr + 4*dg*dg + 2*db*db; if (d < bd) { bd = d; v = j; } }
+    lut[key] = v; return v;
+  }
+  const scale = makeScaler(W, H);
+  const N = W * H, rgb = new Uint8Array(N * 3), ref = new Uint8Array(N * 3), disp = new Uint8Array(N), mask = new Uint8Array(N), idx = new Uint8Array(N);
+  const T2 = T * T * 9;
+  const dStr = o.dither === "ordered" ? Math.max(6, Math.min(34, spacing * 0.85)) : 0;
+  const errA = new Float32Array((W + 2) * 3), errB = new Float32Array((W + 2) * 3);
+  const parts = [];
+  const head = new Uint8Array(13 + 768);
+  head.set([71,73,70,56,57,97, W & 255, W >> 8, H & 255, H >> 8, 0xF7, 0, 0]); head.set(pal, 13);
+  parts.push(head);
+  if (o.loop) parts.push(Uint8Array.from([0x21,0xFF,0x0B,78,69,84,83,67,65,80,69,50,46,48,0x03,0x01,0,0,0]));
+  let pending = null, written = 0, tPrev = 0;
+  function flush() {
+    if (!pending) return;
+    const d = Math.min(65535, pending.delay);
+    parts.push(Uint8Array.from([0x21,0xF9,0x04, pending.first ? 0x04 : 0x05, d & 255, d >> 8, TRANS, 0]));
+    const { x, y, w, h } = pending;
+    parts.push(Uint8Array.from([0x2C, x & 255, x >> 8, y & 255, y >> 8, w & 255, w >> 8, h & 255, h >> 8, 0]));
+    parts.push(pending.data); pending = null;
+  }
+  for (let k = 0; k < nOut; k++) {
+    const tNext = Math.round((k + 1) * 100 / F), delay = Math.max(2, tNext - tPrev); tPrev = tNext;
+    scale(frames[sel[k]], rgb);
+    const first = k === 0;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p++) {
+      const q = p * 3;
+      let ch = first;
+      if (!ch) { const dr = rgb[q]-ref[q], dg = rgb[q+1]-ref[q+1], db = rgb[q+2]-ref[q+2]; ch = (3*dr*dr + 4*dg*dg + 2*db*db) > T2; }
+      mask[p] = ch ? 1 : 0;
+      if (ch) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) { if (pending) pending.delay += delay; continue; }
+    // quantize the changed region
+    let wx0 = W, wy0 = H, wx1 = -1, wy1 = -1;
+    errA.fill(0); errB.fill(0); let eCur = errA, eNext = errB;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const p = y * W + x;
+        if (!mask[p]) { idx[p] = TRANS; continue; }
+        const q = p * 3; ref[q] = rgb[q]; ref[q+1] = rgb[q+1]; ref[q+2] = rgb[q+2];
+        let r = rgb[q], g = rgb[q+1], b = rgb[q+2];
+        const ei = (x - x0 + 1) * 3;
+        if (dStr > 0) { const t = BAYER[((y & 7) << 3) | (x & 7)] * dStr; r += t; g += t; b += t; }
+        else if (o.dither === "diffusion") { r += eCur[ei]; g += eCur[ei+1]; b += eCur[ei+2]; }
+        r = r < 0 ? 0 : r > 255 ? 255 : r | 0; g = g < 0 ? 0 : g > 255 ? 255 : g | 0; b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+        const v = nearest(r, g, b);
+        if (o.dither === "diffusion") {
+          const er = (r - pal[v*3]) * 0.8, eg = (g - pal[v*3+1]) * 0.8, eb = (b - pal[v*3+2]) * 0.8;
+          eCur[ei+3] += er * 7/16; eCur[ei+4] += eg * 7/16; eCur[ei+5] += eb * 7/16;
+          eNext[ei-3] += er * 3/16; eNext[ei-2] += eg * 3/16; eNext[ei-1] += eb * 3/16;
+          eNext[ei] += er * 5/16; eNext[ei+1] += eg * 5/16; eNext[ei+2] += eb * 5/16;
+          eNext[ei+3] += er / 16; eNext[ei+4] += eg / 16; eNext[ei+5] += eb / 16;
+        }
+        if (!first && disp[p] === v) { idx[p] = TRANS; continue; }
+        idx[p] = v;
+        if (x < wx0) wx0 = x; if (x > wx1) wx1 = x; if (y < wy0) wy0 = y; if (y > wy1) wy1 = y;
+      }
+      const sw = eCur; eCur = eNext; eNext = sw; eNext.fill(0);
+    }
+    if (wx1 < 0) { if (pending) pending.delay += delay; continue; }
+    const bw = wx1 - wx0 + 1, bh = wy1 - wy0 + 1, sub = new Uint8Array(bw * bh);
+    for (let y = 0; y < bh; y++) sub.set(idx.subarray((wy0 + y) * W + wx0, (wy0 + y) * W + wx0 + bw), y * bw);
+    LZ = Lq > 0 ? { bw, x0: wx0, y0: wy0, W, rgb, disp, pal, thr2: Lq * Lq * 9, allowT: !first } : null;
+    const data = lzw(sub, sub.length).slice();
+    LZ = null;
+    for (let y = 0; y < bh; y++) { const rowP = (wy0 + y) * W + wx0, rowS = y * bw; for (let x = 0; x < bw; x++) { const v = sub[rowS + x]; if (v !== TRANS) disp[rowP + x] = v; } }
+    flush();
+    pending = { x: wx0, y: wy0, w: bw, h: bh, delay, first, data };
+    written++;
+    if ((k & 3) === 0) postMessage({ type: "progress", attempt, p: (k + 1) / nOut });
+  }
+  flush();
+  parts.push(Uint8Array.of(0x3B));
+  let size = 0; for (const p of parts) size += p.length;
+  const bytes = new Uint8Array(size); let off = 0; for (const p of parts) { bytes.set(p, off); off += p.length; }
+  return { bytes, info: { w: W, h: H, fps: F, frames: nOut, written, size, tol: T, lossy: Lq, colors: P } };
+}
+
+/* ---------- size fitting: tolerance first, then width, then frame rate ---------- */
+function fit(o) {
+  const Q = { smooth: { T: 2, Tmax: 8, L: 0, Lmax: 10 }, balanced: { T: 5, Tmax: 12, L: 12, Lmax: 20 }, compact: { T: 8, Tmax: 18, L: 17, Lmax: 28 } }[o.quality];
+  let W = Math.min(o.width || SW, SW), F = Math.min(o.fps, SFPS, 50), T = Q.T, Lq = Q.L;
+  const W0 = W, F0 = F, target = o.target || 0;
+  let best = null, last = null;
+  for (let a = 1; a <= 9; a++) {
+    last = encodeOnce(W, F, T, Lq, o, a);
+    last.info.attempts = a;
+    if (!best || last.bytes.length < best.bytes.length) best = last;
+    if (!target || last.bytes.length <= target) return last;
+    const r = target / last.bytes.length;
+    if ((T < Q.Tmax || Lq < Q.Lmax) && r > 0.4) { T = Q.Tmax; Lq = Q.Lmax; continue; }
+    const q = r * 0.9, wMin = Math.max(160, Math.round(W0 * 0.5));
+    let nW = Math.max(wMin, Math.round(W * Math.sqrt(q)));
+    if (nW > W) nW = W;
+    const rem = q / ((nW / W) * (nW / W));
+    let nF = F;
+    if (rem < 0.97 && F > 10) nF = Math.max(10, Math.floor(F * Math.max(rem, 0.5)));
+    if (nW === W && nF === F) { nW = Math.round(W * Math.sqrt(q)); if (nW < 64) break; }
+    W = nW; F = nF;
+  }
+  best.info.missed = true; best.info.attempts = 9;
+  return best;
+}
+`;
+
+/* ================= page ================= */
+const $ = (id) => document.getElementById(id);
+const S = { fps: 15, width: 480, sizeMB: 10, quality: "balanced", dither: "ordered", srcName: "", srcKey: "", cap: null, gif: null, gifName: "", savedPath: "" };
+let worker = null, desk = null, downloads = null, cancelled = false;
+
+function newWorker() {
+  if (worker) worker.terminate();
+  worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" })));
+  S.cap = null;
+}
+newWorker();
+
+function chips(el, items, key, fmt, onPick) {
+  el.textContent = "";
+  for (const v of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = fmt(v); b.dataset.v = String(v);
+    b.className = S[key] === v ? "on" : "";
+    b.setAttribute("aria-pressed", S[key] === v ? "true" : "false");
+    b.onclick = () => { S[key] = v; for (const c of el.children) { const on = c.dataset.v === String(v); c.className = on ? "on" : ""; c.setAttribute("aria-pressed", on ? "true" : "false"); } onPick && onPick(v); updateStats(); };
+    el.appendChild(b);
+  }
+}
+chips($("fpsChips"), [10, 12, 15, 20, 25, 30, 50], "fps", (v) => v + " fps");
+chips($("wChips"), [320, 400, 480, 640, 800, 0], "width", (v) => v ? String(v) : "Source");
+chips($("sizeChips"), [4, 8, 10, 25, 50, 0], "sizeMB", (v) => v ? v + " MB" : "No limit", () => { $("sizeCustom").value = ""; });
+const QH = { smooth: "Most detail and colour accuracy. Bigger files.", balanced: "Skips tiny frame-to-frame noise and compresses harder. Looks almost the same as Smooth, about 20–30% smaller.", compact: "Smallest files. Fine detail gets slightly streaky." };
+chips($("qChips"), ["smooth", "balanced", "compact"], "quality", (v) => v[0].toUpperCase() + v.slice(1), (v) => { $("qHint").textContent = QH[v]; });
+$("qHint").textContent = QH[S.quality];
+chips($("dChips"), ["ordered", "diffusion", "none"], "dither", (v) => ({ ordered: "Pattern", diffusion: "Diffusion", none: "None" })[v]);
+$("sizeCustom").oninput = () => {
+  const v = parseFloat($("sizeCustom").value);
+  if (v > 0) { S.sizeMB = v; for (const c of $("sizeChips").children) { c.className = ""; c.setAttribute("aria-pressed", "false"); } }
+};
+
+/* ---------- tabs ---------- */
+function tab(which) {
+  const f = which === "file";
+  $("tabFile").className = f ? "on" : ""; $("tabLink").className = f ? "" : "on";
+  $("tabFile").setAttribute("aria-selected", String(f)); $("tabLink").setAttribute("aria-selected", String(!f));
+  $("paneFile").classList.toggle("hidden", !f); $("paneLink").classList.toggle("hidden", f);
+}
+$("tabFile").onclick = () => tab("file"); $("tabLink").onclick = () => tab("link");
+
+/* ---------- loading a video ---------- */
+const vid = $("vid");
+let vidUrl = "";
+function loadBlob(blob, name) {
+  if (vidUrl) URL.revokeObjectURL(vidUrl);
+  vidUrl = URL.createObjectURL(blob);
+  S.srcName = name.replace(/\.[^.]+$/, "") || "clip";
+  S.srcKey = name + ":" + blob.size + ":" + Date.now();
+  S.cap = null;
+  vid.src = vidUrl;
+  $("editor").classList.remove("hidden");
+  $("srcInfo").textContent = "loading…";
+}
+vid.addEventListener("loadedmetadata", () => {
+  const d = vid.duration;
+  if (!isFinite(d) || !vid.videoWidth) { $("srcInfo").textContent = "can't read this video"; return; }
+  $("tStart").value = "0";
+  $("tEnd").value = (d <= 20 ? d : 10).toFixed(2);
+  $("tStart").max = $("tEnd").max = d.toFixed(2);
+  $("srcInfo").textContent = vid.videoWidth + "×" + vid.videoHeight + " · " + d.toFixed(1) + " s";
+  $("go").disabled = false;
+  updateStats();
+});
+vid.addEventListener("error", () => { $("srcInfo").textContent = "this browser can't decode that format"; $("go").disabled = true; });
+$("fileIn").onchange = () => { const f = $("fileIn").files[0]; if (f) loadBlob(f, f.name); };
+const drop = $("drop");
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f && (f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name))) loadBlob(f, f.name); });
+
+/* ---------- trim ---------- */
+function trimVals() {
+  const d = vid.duration || 0;
+  let a = Math.max(0, Math.min(d, parseFloat($("tStart").value) || 0));
+  let b = Math.max(0, Math.min(d, parseFloat($("tEnd").value) || d));
+  if (b <= a) b = Math.min(d, a + 1 / Math.max(1, S.fps));
+  return [a, b];
+}
+function estFrames() { const [a, b] = trimVals(); return Math.max(1, Math.floor((b - a) * Math.min(S.fps, 50) + 1e-6)); }
+function updateStats() {
+  if (!vid.duration) return;
+  const [a, b] = trimVals(), d = vid.duration;
+  const i = $("trimBar").firstElementChild; i.style.left = (a / d * 100) + "%"; i.style.width = ((b - a) / d * 100) + "%";
+  const w = S.width ? Math.min(S.width, vid.videoWidth) : vid.videoWidth, h = Math.round(vid.videoHeight * w / vid.videoWidth);
+  const st = $("trimStats"); st.textContent = "";
+  for (const [k, v] of [["length", (b - a).toFixed(2) + " s"], ["frames", estFrames()], ["up to", w + "×" + h]]) {
+    const s = document.createElement("span"); s.append(k + " "); const bb = document.createElement("b"); bb.textContent = v; s.append(bb); st.append(s);
+  }
+}
+$("tStart").oninput = $("tEnd").oninput = updateStats;
+$("setStart").onclick = () => { $("tStart").value = vid.currentTime.toFixed(2); if (parseFloat($("tEnd").value) <= vid.currentTime) $("tEnd").value = Math.min(vid.duration, vid.currentTime + 3).toFixed(2); updateStats(); };
+$("setEnd").onclick = () => { $("tEnd").value = vid.currentTime.toFixed(2); updateStats(); };
+
+/* ---------- frame capture (seek + draw, works in every modern browser) ---------- */
+function seek(t) {
+  return new Promise((res) => {
+    if (Math.abs(vid.currentTime - t) < 0.0005) return res();
+    let done = false;
+    const fin = () => { if (done) return; done = true; vid.removeEventListener("seeked", fin); clearTimeout(to); res(); };
+    const to = setTimeout(fin, 5000);
+    vid.addEventListener("seeked", fin);
+    vid.currentTime = t;
+  });
+}
+const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+async function capture(a, b, fps, wantW) {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  let w = Math.min(wantW || vw, vw), h = Math.max(1, Math.round(vh * w / vw));
+  const n = Math.max(1, Math.floor((b - a) * fps + 1e-6));
+  const capBytes = isPhone ? 220e6 : 450e6;
+  let shrunk = false;
+  if (n * w * h * 4 > capBytes) { const f = Math.sqrt(capBytes / (n * w * h * 4)); w = Math.max(64, Math.floor(w * f)); h = Math.max(1, Math.round(vh * w / vw)); shrunk = true; }
+  const key = S.srcKey + "|" + a + "|" + b;
+  if (S.cap && S.cap.key === key && S.cap.fps >= fps && S.cap.w >= w) return { reused: true, shrunk: S.cap.shrunk };
+  newWorker();
+  worker.postMessage({ type: "reset", w, h, fps });
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  vid.pause();
+  try { await vid.play(); vid.pause(); } catch (_) { /* some browsers refuse; seeking still works */ }
+  for (let i = 0; i < n; i++) {
+    if (cancelled) throw new Error("cancelled");
+    await seek(Math.min(vid.duration - 0.001, a + i / fps + 0.0005));
+    ctx.drawImage(vid, 0, 0, w, h);
+    const buf = ctx.getImageData(0, 0, w, h).data.buffer;
+    worker.postMessage({ type: "frame", buf }, [buf]);
+    if ((i & 1) === 0) setProg("Reading frames " + (i + 1) + " / " + n, (i + 1) / n * 0.35);
+  }
+  S.cap = { key, fps, w, shrunk };
+  return { reused: false, shrunk };
+}
+
+/* ---------- encode ---------- */
+function setProg(text, p) { $("prog").classList.remove("hidden"); $("progText").textContent = text; $("prog").querySelector("i").style.width = Math.round(p * 100) + "%"; }
+function fmtMB(n) { return n >= 1048576 ? (n / 1048576).toFixed(2) + " MB" : Math.round(n / 1024) + " KB"; }
+$("cancel").onclick = () => { cancelled = true; newWorker(); $("prog").classList.add("hidden"); $("go").disabled = false; };
+$("go").onclick = async () => {
+  if (!vid.duration) return;
+  cancelled = false; $("go").disabled = true;
+  const [a, b] = trimVals(); const fps = Math.min(S.fps, 50);
+  try {
+    const capR = await capture(a, b, fps, S.width);
+    setProg("Encoding…", 0.38);
+    const target = S.sizeMB ? Math.floor(S.sizeMB * 1048576) : 0;
+    const result = await new Promise((res, rej) => {
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "progress") setProg((m.attempt > 1 ? "Fitting to " + S.sizeMB + " MB, pass " + m.attempt : "Encoding") + " · " + Math.round(m.p * 100) + "%", 0.38 + 0.62 * m.p);
+        else if (m.type === "done") res(m); else if (m.type === "error") rej(new Error(m.message));
+      };
+      worker.onerror = (e) => rej(new Error(e.message || "worker crashed"));
+      worker.postMessage({ type: "encode", opts: { width: S.width, fps, target, quality: S.quality, dither: S.dither, loop: $("loopIn").checked } });
+    });
+    showResult(result, capR);
+  } catch (err) {
+    if (err.message !== "cancelled") { setProg("Failed: " + err.message, 0); }
+  } finally { if (!cancelled) $("prog").classList.add("hidden"); $("go").disabled = false; }
+};
+
+let gifUrl = "";
+function showResult(r, capR) {
+  const inf = r.info;
+  S.gif = new Blob([r.gif], { type: "image/gif" });
+  S.gifName = (S.srcName.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "clip") + ".gif";
+  S.savedPath = "";
+  if (gifUrl) URL.revokeObjectURL(gifUrl);
+  gifUrl = URL.createObjectURL(S.gif);
+  $("resImg").src = gifUrl; $("resImg").classList.remove("hidden");
+  $("resEmpty").classList.add("hidden");
+  const st = $("resStats"); st.textContent = ""; st.classList.remove("hidden");
+  for (const [k, v] of [["size", fmtMB(inf.size)], ["dims", inf.w + "×" + inf.h], ["fps", inf.fps], ["frames", inf.frames + " (" + inf.written + " stored)"], ["colours", inf.colors]]) {
+    const s = document.createElement("span"); s.append(k + " "); const bb = document.createElement("b"); bb.textContent = String(v); s.append(bb); st.append(s);
+  }
+  const pill = $("resPill"); pill.textContent = "";
+  const p = document.createElement("span");
+  if (inf.missed) { p.className = "pill bad"; p.textContent = "over limit: shorten the clip"; }
+  else if (inf.attempts > 1) { p.className = "pill warn"; p.textContent = "fitted in " + inf.attempts + " passes"; }
+  else { p.className = "pill ok"; p.textContent = "fits"; }
+  pill.append(p);
+  const notes = [];
+  if (inf.attempts > 1 && !inf.missed) notes.push("Scaled to fit " + S.sizeMB + " MB. For a bigger picture, shorten the clip or lower the frame rate.");
+  if (capR && capR.shrunk) notes.push("Width was capped to keep memory in check on this device. Shorten the clip for full resolution.");
+  $("saveHint").textContent = notes.join(" ");
+  $("saveHint").classList.toggle("hidden", !notes.length);
+  $("resActions").classList.remove("hidden");
+  $("showDir").classList.add("hidden");
+}
+
+/* ---------- saving: desktop folder, claude downloads, or a plain browser download ---------- */
+async function saveBlob(blob, name, hint) {
+  const show = (t) => { hint.textContent = t; hint.classList.remove("hidden"); };
+  try {
+    if (desk && desk.fs && (await desk.permissions.state("full-access")) === "granted") {
+      const dir = "~/Downloads/Clipforge"; await desk.fs.mkdir(dir, { recursive: true });
+      const ext = name.slice(name.lastIndexOf(".")); let path = dir + "/" + name, i = 2;
+      while (await desk.fs.exists(path)) path = dir + "/" + name.replace(ext, " (" + (i++) + ")" + ext);
+      await desk.fs.writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+      S.savedPath = path; $("showDir").classList.remove("hidden");
+      return show("Saved to " + path.replace(/^~\//, "") + ".");
+    }
+    if (downloads) { await downloads.save({ filename: name, data: blob }); return show("Saved. On a phone you can also long-press the preview to save or share it."); }
+    if (inArtifact) throw { code: "unavailable" };
+    const a = document.createElement("a"), u = URL.createObjectURL(blob);
+    a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    show(/\.gif$/i.test(name) ? "Downloading " + name + ". On a phone you can also long-press the preview to save or share it." : "Downloading " + name + ".");
+  } catch (e) {
+    const c = e && e.code;
+    show(c === "declined" ? "Save cancelled." : c === "host_unavailable" ? "This app can't save files. Long-press the preview to save it, or open the page in a browser." : "Saving isn't available here. Long-press (or right-click) the preview and choose Save image.");
+  }
+}
+$("save").onclick = () => { if (S.gif) saveBlob(S.gif, S.gifName, $("saveHint")); };
+$("showDir").onclick = () => { if (S.savedPath && desk) desk.shell.showItemInFolder(S.savedPath).catch(() => {}); };
+
+/* ---------- links ---------- */
+// The Claude artifact sandbox blocks all outside requests, so links work on the hosted copy (any static host) or in the desktop app.
+const HOSTED_URL = "https://aziumaki-design.github.io/chudkev-downloader/";
+const inArtifact = !!(window.claude && window.claude.use);
+let linkMode = inArtifact ? "artifact" : "web";
+let lastVideo = null; // { blob, name }
+const linkTimes = [];
+
+function linkNote(kind) {
+  const n = $("linkNote"); n.textContent = ""; n.className = "note";
+  $("keepVid").parentElement.classList.toggle("hidden", kind !== "desktop");
+  if (kind === "desktop") { n.textContent = "Any site yt-dlp supports. Downloads on this computer, then loads the video here."; return; }
+  if (kind === "web") { n.textContent = "X / Twitter links download straight to this device. For TikTok or Instagram, save the video in its app, then pick it under From file."; return; }
+  const p = document.createElement("p"); p.style.margin = "0 0 8px";
+  p.textContent = "Links don't work inside Claude: the preview blocks outside requests. Use the hosted copy of this page instead, on any phone or computer.";
+  n.append(p);
+  if (HOSTED_URL) { const a = document.createElement("a"); a.href = HOSTED_URL; a.textContent = "Open the hosted Clipforge"; a.style.color = "var(--accent)"; n.append(a); }
+  if (kind === "installable") {
+    const b = document.createElement("button"); b.textContent = "Or install as a desktop app (uses yt-dlp)"; b.style.marginTop = "10px"; b.style.display = "block";
+    b.onclick = () => desk.install.request().catch(() => {});
+    n.append(b);
+  }
+}
+linkNote(linkMode);
+$("linkGo").disabled = linkMode === "artifact";
+
+function rateOk() {
+  const now = Date.now();
+  while (linkTimes.length && now - linkTimes[0] > 60000) linkTimes.shift();
+  if (linkTimes.length >= 10) return Math.ceil((60000 - (now - linkTimes[0])) / 1000);
+  linkTimes.push(now); return 0;
+}
+const linkSay = (t, bad) => { $("dlProg").classList.remove("hidden"); const x = $("dlText"); x.textContent = t; x.style.color = bad ? "var(--bad)" : ""; };
+const linkBar = (f) => { $("dlProg").querySelector("i").style.width = Math.round(f * 100) + "%"; };
+
+async function fetchWithProgress(url, label) {
+  const res = await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" });
+  if (!res.ok) throw new Error("the video server answered " + res.status);
+  const total = +res.headers.get("content-length") || 0;
+  if (!res.body || !res.body.getReader) return await res.blob();
+  const reader = res.body.getReader(), chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    if (total) linkBar(got / total);
+    linkSay(label + " " + fmtMB(got) + (total ? " / " + fmtMB(total) : ""));
+  }
+  return new Blob(chunks, { type: "video/mp4" });
+}
+
+function pickVariant(v) {
+  const mp4 = (v.variants || []).filter((x) => /mp4/.test(x.content_type || x.url || ""));
+  const dims = (u) => { const m = /\/(\d+)x(\d+)\//.exec(u || ""); return m ? Math.max(+m[1], +m[2]) : 0; };
+  const ok = mp4.filter((x) => dims(x.url) <= 1920);
+  const list = (ok.length ? ok : mp4).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  return list.length ? list[0].url : v.url;
+}
+
+async function getTweetVideo(url) {
+  const m = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/[^/]+\/status(?:es)?\/(\d+)/i.exec(url);
+  if (!m) { linkSay("Only X / Twitter links work here. For other sites, save the video in its app and pick it under From file.", true); return; }
+  const wait = rateOk();
+  if (wait) { linkSay("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
+  linkBar(0); linkSay("Looking up the post…");
+  let j;
+  try {
+    const r = await fetch("https://api.fxtwitter.com/status/" + m[1], { credentials: "omit" });
+    j = await r.json();
+  } catch (e) {
+    if (inArtifact) { linkNote("artifact"); linkSay("Blocked inside Claude. Open the hosted copy of this page.", true); return; }
+    linkSay("Couldn't reach the lookup service (api.fxtwitter.com). Check your connection, or try again in a minute.", true); return;
+  }
+  const vids = (((j || {}).tweet || {}).media || {}).videos || [];
+  if (!j || j.code !== 200) { linkSay(j && j.code === 404 ? "That post doesn't exist or is private." : "The lookup failed (" + ((j && j.message) || "no answer") + ").", true); return; }
+  if (!vids.length) { linkSay("That post has no video.", true); return; }
+  const go = async (i) => {
+    $("vidPick").classList.add("hidden");
+    const v = vids[i], src = pickVariant(v);
+    const name = ((j.tweet.author && j.tweet.author.screen_name) || "x") + "_" + m[1] + (vids.length > 1 ? "_" + (i + 1) : "") + ".mp4";
+    try {
+      const blob = await fetchWithProgress(src, "Downloading");
+      lastVideo = { blob, name };
+      loadBlob(blob, name);
+      linkBar(1); linkSay("Loaded " + name + " (" + fmtMB(blob.size) + ").");
+      $("saveVid").classList.remove("hidden");
+    } catch (e) { linkSay("Download failed: " + (e.message || e), true); }
+  };
+  if (vids.length === 1) return go(0);
+  const box = $("vidPick"); box.textContent = ""; box.classList.remove("hidden");
+  linkSay("This post has " + vids.length + " videos. Pick one:");
+  vids.forEach((v, i) => { const b = document.createElement("button"); b.textContent = "Video " + (i + 1) + (v.duration ? " · " + Math.round(v.duration) + " s" : ""); b.onclick = () => go(i); box.append(b); });
+}
+
+$("saveVid").onclick = () => { if (lastVideo) saveBlob(lastVideo.blob, lastVideo.name, $("dlText")); };
+$("linkIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("linkGo").click(); });
+
+function shQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+async function findTool(name) {
+  const r = await desk.childProcess.exec('PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"; command -v ' + name);
+  return r.code === 0 ? r.stdout.trim().split("\n")[0] : "";
+}
+let dlProc = null;
+$("linkGo").onclick = async () => {
+  const url = $("linkIn").value.trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) { linkSay("Paste a full link that starts with https://", true); return; }
+  if (linkMode !== "desktop") {
+    $("linkGo").disabled = true; $("saveVid").classList.add("hidden");
+    try { await getTweetVideo(url); } finally { $("linkGo").disabled = false; }
+    return;
+  }
+  const txt = $("dlText"), bar = $("dlProg").querySelector("i");
+  const say = linkSay;
+  const wait = rateOk();
+  if (wait) { say("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
+  if (dlProc) { dlProc.kill().catch(() => {}); dlProc = null; }
+  try {
+    const st = await desk.permissions.request(["full-access"]);
+    if (st["full-access"] !== "granted") { say("The app needs full access to run yt-dlp. Allow it in the app's permissions.", true); return; }
+    const ytdlp = await findTool("yt-dlp");
+    if (!ytdlp) { say("yt-dlp isn't installed. Install it (for example: pip install --user yt-dlp), then try again.", true); return; }
+    const dir = $("keepVid").checked ? (await desk.os.homedir()) + "/Downloads/Clipforge" : (await desk.os.tmpdir()) + "/clipforge";
+    await desk.fs.mkdir(dir, { recursive: true });
+    bar.style.width = "0%"; say("Starting download…");
+    $("linkGo").disabled = true;
+    const args = ["-f", "bv*[vcodec^=avc1][height<=1080]+ba[acodec^=mp4a]/b[ext=mp4][height<=1080]/bv*[height<=1080]+ba/b", "--merge-output-format", "mp4",
+      "--playlist-items", "1", "--no-simulate", "--print", "after_move:filepath", "--newline", "--progress",
+      "--progress-template", "download:PROG %(progress._percent_str)s %(progress._speed_str)s", "-o", dir + "/%(title).70B [%(id)s].%(ext)s", url];
+    const path = await new Promise((res, rej) => {
+      let outBuf = "", errTail = "", final = "";
+      const p = desk.childProcess.spawn(ytdlp, args); dlProc = p;
+      const handle = (chunk) => {
+        for (const line of chunk.split(/\r?\n/)) {
+          const m = line.match(/PROG\s+([\d.]+)%\s*(\S*)/);
+          if (m) { bar.style.width = m[1] + "%"; say("Downloading " + m[1] + "%" + (m[2] && m[2] !== "N/A" ? " · " + m[2] : "")); }
+          else if (line.trim().startsWith("/")) final = line.trim();
+          else if (line.trim()) errTail = line.trim();
+        }
+      };
+      p.stdout.on("data", (c) => { outBuf += c; handle(c); });
+      p.stderr.on("data", (c) => handle(c));
+      p.on("error", rej);
+      p.on("exit", (code) => { dlProc = null; code === 0 && final ? res(final) : rej(new Error(errTail.replace(/^ERROR:\s*/, "") || "yt-dlp exited with code " + code)); });
+    });
+    say("Loading into the editor…");
+    const bytes = await desk.fs.readFile(path);
+    const name = path.split("/").pop();
+    loadBlob(new Blob([bytes], { type: "video/mp4" }), name);
+    bar.style.width = "100%";
+    say($("keepVid").checked ? "Saved to Downloads/Clipforge/" + name : "Loaded " + name);
+  } catch (e) {
+    say("Download failed: " + (e && e.message || e), true);
+  } finally { $("linkGo").disabled = false; }
+};
+
+/* ---------- capabilities ---------- */
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
+  x.fillStyle = "#0f1013"; x.beginPath(); x.roundRect(8, 8, 240, 240, 52); x.fill();
+  x.fillStyle = "#ff6a3d"; x.beginPath(); x.roundRect(40, 64, 176, 128, 22); x.fill();
+  x.fillStyle = "#0f1013"; x.font = "800 72px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("GIF", 128, 132);
+  return c.toDataURL("image/png");
+}
+(async () => {
+  if (!window.claude || !window.claude.use) return;
+  claude.use("downloads").then((d) => { downloads = d; }).catch(() => {});
+  try {
+    desk = await claude.use("desktop");
+    if (desk && desk.fs && desk.childProcess) {
+      desk.app.dock.setIcon(drawIcon()).catch(() => {});
+      linkMode = "desktop"; linkNote("desktop"); $("linkGo").disabled = false;
+      tab("link");
+    } else if (desk && desk.install) {
+      const st = await desk.install.state();
+      if (st === "available") linkNote("installable");
+    }
+  } catch (_) { /* stays in web mode */ }
+})();
+</script>
+</body>
+</html>
