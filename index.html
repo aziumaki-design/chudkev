@@ -2,210 +2,323 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clipforge</title>
-<meta name="claude:search" content="A video to GIF converter that runs entirely on the device, phones included. Pick or drop a video, trim it, choose frame rate, width and a maximum file size, and it encodes a compact looping GIF that plays everywhere, including Discord. In its installed desktop app it can also download videos from links with yt-dlp.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>chudkev</title>
+<meta name="description" content="Download videos from X, compress them to a size that fits Discord, or turn them into GIFs. Everything runs on your own device, phones included.">
+<meta name="theme-color" content="#0f1013">
+<meta name="claude:search" content="chudkev: a video toolbox that runs on the device. Download X videos, compress any video to a chosen size as an H.264/AAC MP4 that plays on Discord, phones and PCs, and convert videos to GIFs. Files move between the tools without re-downloading.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<script type="importmap">{ "imports": { "mediabunny": "./lib/mediabunny.min.mjs" } }</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* Layout: a two-column workbench. Left = source + trim, right = settings + result. Stacks to one column on phones. */
 :root {
-  --ink: #0f1013;
-  --panel: #17191e;
-  --raise: #1f2228;
-  --line: #2b2f37;
-  --text: #ecebe6;
-  --muted: #9095a0;
-  --accent: #ff6a3d;
-  --accent-ink: #1a0b05;
-  --ok: #5fd39a;
-  --warn: #f2c14e;
-  --bad: #ff5d6c;
+  --ink: #0f1013; --panel: #17191e; --raise: #1f2228; --hover: #262a31; --line: #2b2f37; --line2: #3c414b;
+  --text: #ecebe6; --muted: #9095a0; --faint: #6b707a;
+  --accent: #ff6a3d; --accent-ink: #1a0b05; --accent-soft: #2a1710;
+  --ok: #5fd39a; --warn: #f2c14e; --bad: #ff5d6c;
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 var(--body); }
-body { padding: 20px 16px 48px; }
-.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 18px; }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-h1 { font: 800 30px/1.1 var(--display); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
-h1 span { color: var(--accent); }
-.tag { color: var(--muted); font-size: 13px; }
-.grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-.grid.solo { grid-template-columns: minmax(0, 1fr); max-width: 680px; margin: 0 auto; width: 100%; }
-.actions { display: grid; gap: 8px; }
-.actions button { width: 100%; min-height: 46px; font-size: 15px; }
-.actions .sub { font: 400 12px var(--mono); color: inherit; opacity: .75; margin-left: 6px; }
+html, body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
+body { padding: 0 16px 48px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.app { max-width: 1180px; margin: 0 auto; }
+
+/* top bar: wordmark + tool tabs, sticky so the tools are always one tap away */
+.top { position: sticky; top: 0; z-index: 20; background: var(--ink); display: flex; align-items: center; gap: 18px; padding: 14px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 18px; flex-wrap: wrap; }
+.brand { font: 800 26px/1 var(--display); letter-spacing: -0.03em; margin: 0; }
+.brand span { color: var(--accent); }
+.tools { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 4px; }
+.tools button { border: 0; background: transparent; min-height: 36px; padding: 6px 14px; color: var(--muted); }
+.tools button:hover:not(:disabled) { background: var(--raise); color: var(--text); }
+.tools button[aria-selected="true"] { background: var(--raise); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.top .tag { color: var(--faint); font-size: 13px; margin-left: auto; }
+@media (max-width: 700px) {
+  .top { gap: 12px; padding: max(10px, env(safe-area-inset-top)) 0 10px; flex-wrap: nowrap; margin-bottom: 14px; }
+  .brand { font-size: 22px; }
+  .top .tag { display: none; }
+  .tools { flex: 1 1 auto; }
+  .tools button { flex: 1; padding: 6px 6px; }
+}
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
-h2 { font: 600 17px/1.2 var(--display); margin: 0; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-h2 small { font: 400 12px var(--mono); color: var(--muted); }
-label.cap, .cap { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
-.tabs { display: flex; gap: 6px; background: var(--ink); padding: 4px; border-radius: 10px; border: 1px solid var(--line); }
-.tabs button { flex: 1; }
-button, .btn { font: 600 14px var(--body); color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 9px; padding: 9px 14px; cursor: pointer; min-height: 40px; touch-action: manipulation; }
-button:hover:not(:disabled) { border-color: #3c414b; background: #262a31; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stack { display: grid; gap: 18px; min-width: 0; }
+h2 { font: 600 17px/1.2 var(--display); margin: 0; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+h2 small { font: 400 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.cap em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); margin-left: 6px; }
+
+button, .btn { font: 600 14px var(--body); color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; cursor: pointer; min-height: 40px; touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--line2); background: var(--hover); }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 16px; min-height: 48px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 15px; min-height: 46px; }
 button.primary:hover:not(:disabled) { background: #ff7f58; border-color: #ff7f58; }
-.drop { border: 1.5px dashed #3a3f49; border-radius: 12px; padding: 26px 16px; text-align: center; display: grid; gap: 8px; place-items: center; cursor: pointer; background: var(--ink); transition: border-color .15s, background .15s; }
-.drop.over { border-color: var(--accent); background: #1b1310; }
-.drop strong { font: 600 16px var(--display); }
-.drop p { margin: 0; color: var(--muted); font-size: 13px; }
-input[type=text], input[type=url], input[type=number] { font: 15px var(--body); color: var(--text); background: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; min-height: 40px; width: 100%; min-width: 0; }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.ghost:hover:not(:disabled) { color: var(--text); background: var(--raise); }
+button.small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+button svg { width: 16px; height: 16px; flex: none; }
+
+input[type=text], input[type=url], input[type=number] { font: 15px var(--body); color: var(--text); background: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; min-height: 40px; width: 100%; min-width: 0; }
 input[type=number] { font-family: var(--mono); }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row > * { min-width: 0; }
 .grow { flex: 1 1 160px; }
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chips button { padding: 7px 11px; min-height: 36px; font: 500 13px var(--mono); }
-.field { display: grid; gap: 7px; }
+.field { display: grid; gap: 7px; min-width: 0; }
 .hint { color: var(--muted); font-size: 13px; margin: 0; }
 .hint b { color: var(--text); font-weight: 600; }
-video { width: 100%; max-height: 52vh; background: #000; border-radius: 10px; display: block; }
-.trim { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.trim .field > .row { flex-wrap: nowrap; }
-.trim input { flex: 1; }
-.trim button { padding: 7px 10px; min-height: 40px; font-size: 13px; white-space: nowrap; }
-.bar { position: relative; height: 8px; background: var(--ink); border-radius: 99px; border: 1px solid var(--line); overflow: hidden; }
-.bar i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 99px; }
-.stats { display: flex; gap: 6px 16px; flex-wrap: wrap; font: 13px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { padding: 6px 11px; min-height: 36px; font: 500 13px var(--mono); }
+.chips button small { font: 400 11px var(--body); color: var(--muted); }
+.chips button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chips button[aria-pressed="true"] small { color: var(--accent-ink); opacity: .75; }
+.chips input { width: 92px; min-height: 36px; padding: 5px 9px; font-size: 13px; }
+.chips input.on { border-color: var(--accent); }
+.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; }
+.settings .wide { grid-column: 1 / -1; }
+@media (max-width: 560px) { .settings { grid-template-columns: 1fr; } }
+
+.note { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--ink); border: 1px solid var(--line); color: var(--muted); }
+.note.bad { border-color: #63303a; color: #ffb3bb; }
+.note.warn { border-color: #5d4c22; color: #f5d98a; }
+.hidden { display: none !important; }
+.stats { display: flex; gap: 4px 16px; flex-wrap: wrap; font: 13px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .stats b { color: var(--text); font-weight: 500; }
-.pill { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--mono); padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--mono); padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .pill.ok { color: var(--ok); border-color: #2c5b45; }
 .pill.warn { color: var(--warn); border-color: #5d4c22; }
 .pill.bad { color: var(--bad); border-color: #63303a; }
+
 .progress { display: grid; gap: 6px; }
-.progress .bar { height: 10px; }
-.progress .bar i { left: 0; width: 0%; transition: width .2s; }
-.result img { max-width: 100%; border-radius: 10px; display: block; margin: 0 auto; background: repeating-conic-gradient(#1c1e23 0 25%, #23262c 0 50%) 0 0 / 16px 16px; }
-.empty { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 10px; border: 1px dashed var(--line); border-radius: 12px; }
-.note { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--ink); border: 1px solid var(--line); color: var(--muted); }
-.note.bad { border-color: #63303a; color: #ffb3bb; }
-.hidden { display: none !important; }
-details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-details[open] summary { margin-bottom: 8px; }
-ol.tips { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.bar { position: relative; height: 10px; background: var(--ink); border-radius: 99px; border: 1px solid var(--line); overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent); border-radius: 99px; transition: width .2s; }
+
+.drop { border: 1.5px dashed #3a3f49; border-radius: 12px; padding: 22px 16px; text-align: center; display: grid; gap: 6px; place-items: center; cursor: pointer; background: var(--ink); transition: border-color .15s, background .15s; }
+.drop:hover { border-color: var(--line2); }
+.drop.over, body.dragging .drop { border-color: var(--accent); background: #1b1310; }
+.drop strong { font: 600 15px var(--display); }
+.drop p { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* a file as a compact row: thumbnail, name, meta, actions */
+.file { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 8px; border-radius: 10px; border: 1px solid transparent; text-align: left; }
+.file .th { grid-row: span 2; width: 72px; height: 46px; border-radius: 6px; background: #000 center / cover no-repeat; border: 1px solid var(--line); display: grid; place-items: center; color: var(--faint); font: 500 10px var(--mono); }
+.file .nm { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.file .sub { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.file .mt { font: 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.file .act { display: flex; gap: 2px; flex: none; }
+.file .act button { min-height: 28px; padding: 2px 8px; font-size: 13px; }
+.file .act button svg { width: 14px; height: 14px; }
+.file.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: var(--accent-soft); border-color: #5a2c1c; } to { background: transparent; border-color: transparent; } }
+.files { display: grid; gap: 2px; }
+.files .file:hover { background: var(--raise); }
+.files .file .nm, .files .file .th, .files .file .mt { cursor: pointer; }
+.files .file .nm:hover { text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.files-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+.side { position: sticky; top: 84px; }
+@media (max-width: 900px) { .side { position: static; } }
+
+/* the tool's input: which file it works on */
+.input { border: 1px solid var(--line); background: var(--ink); border-radius: 12px; }
+.pickgrid { display: grid; gap: 8px; }
+.pickgrid .file { background: var(--ink); border-color: var(--line); cursor: pointer; text-align: left; font-weight: 400; min-height: 0; height: auto; white-space: normal; }
+.pickgrid .file:hover { border-color: var(--line2); background: var(--raise); }
+
+video, .preview-img { width: 100%; max-height: 56vh; background: #000; border-radius: 10px; display: block; }
+.preview-img { object-fit: contain; background: repeating-conic-gradient(#1c1e23 0 25%, #23262c 0 50%) 0 0 / 16px 16px; }
+
+/* trim: two handles on a track, the video's playhead as a thin line */
+.trim { display: grid; gap: 10px; }
+.track { position: relative; height: 34px; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.track .rail { position: absolute; left: 0; right: 0; top: 13px; height: 8px; border-radius: 99px; background: var(--ink); border: 1px solid var(--line); }
+.track .sel { position: absolute; top: 13px; height: 8px; background: var(--accent); border-radius: 99px; opacity: .85; }
+.track .ph { position: absolute; top: 6px; width: 2px; height: 22px; margin-left: -1px; background: var(--text); border-radius: 1px; pointer-events: none; }
+.track .hd { position: absolute; top: 5px; width: 18px; height: 24px; margin-left: -9px; border-radius: 6px; background: var(--text); border: 2px solid var(--ink); box-shadow: 0 0 0 1px var(--line2); cursor: ew-resize; touch-action: none; }
+.track .hd::after { content: ""; position: absolute; left: 6px; right: 6px; top: 6px; bottom: 6px; border-left: 1px solid #555; border-right: 1px solid #555; }
+.track .hd:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.times { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.times .row { flex-wrap: nowrap; }
+.times input { width: 100%; }
+.times button { padding: 6px 10px; font-size: 13px; }
+.times .len { font: 13px var(--mono); color: var(--muted); padding-bottom: 9px; white-space: nowrap; }
+@media (max-width: 480px) { .times { grid-template-columns: 1fr 1fr; } .times .len { grid-column: 1 / -1; padding: 0; } }
+
+.result-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.result-actions .primary { flex: 1 1 180px; }
+@media (max-width: 560px) {
+  .result-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .result-actions .primary { grid-column: 1 / -1; }
+  .result-actions > :last-child:nth-child(2) { grid-column: 1 / -1; }
+}
+.plan { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--ink); border: 1px solid var(--line); }
+.plan .big { font: 500 15px var(--mono); font-variant-numeric: tabular-nums; }
+.plan .big span { color: var(--muted); }
+
+/* small menus and the preview dialog */
+.menu { position: fixed; z-index: 60; min-width: 190px; background: var(--raise); border: 1px solid var(--line2); border-radius: 10px; padding: 5px; box-shadow: 0 12px 32px rgba(0,0,0,.45); display: grid; }
+.menu button { justify-content: flex-start; background: transparent; border: 0; min-height: 36px; font-weight: 500; border-radius: 6px; padding: 6px 10px; }
+.menu button:hover:not(:disabled) { background: var(--hover); }
+.menu .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); padding: 6px 10px 2px; font-weight: 600; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.menu .danger { color: #ff9aa4; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 14px; padding: 16px; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+dialog::backdrop { background: rgba(5,6,8,.72); }
+dialog .card-in { display: grid; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Clip<span>forge</span></h1>
-    <div class="tag">Download, shrink for Discord, or turn into a GIF. All on your own device.</div>
+<div class="app">
+  <header class="top">
+    <h1 class="brand">chud<span>kev</span></h1>
+    <nav class="tools" role="tablist" aria-label="Tools">
+      <button role="tab" id="tab-download" data-tool="download" aria-selected="true" aria-controls="tool-download">Download</button>
+      <button role="tab" id="tab-compress" data-tool="compress" aria-selected="false" aria-controls="tool-compress">Compress</button>
+      <button role="tab" id="tab-gif" data-tool="gif" aria-selected="false" aria-controls="tool-gif">GIF</button>
+    </nav>
+    <div class="tag">Runs on your device. Nothing is uploaded.</div>
   </header>
 
-  <div class="grid solo" id="grid">
-    <!-- LEFT: source -->
-    <section class="card" aria-labelledby="srcH">
-      <h2 id="srcH">1 · Video <small id="srcInfo"></small></h2>
-      <div class="tabs" role="tablist">
-        <button id="tabLink" class="on" role="tab" aria-selected="true">From link</button>
-        <button id="tabFile" role="tab" aria-selected="false">From file</button>
-      </div>
-
-      <div id="paneFile" class="field hidden">
-        <label class="drop" id="drop" for="fileIn">
-          <strong>Drop a video, or tap to pick one</strong>
-          <p>MP4, MOV, WebM. Works on iPhone and Android too.</p>
-        </label>
-        <input type="file" id="fileIn" accept="video/*,.mp4,.mov,.webm,.mkv,.m4v" class="hidden">
-      </div>
-
-      <div id="paneLink" class="field">
-        <div class="row">
-          <input type="url" id="linkIn" class="grow" placeholder="https://x.com/…/status/…" autocomplete="off" inputmode="url">
-          <button id="linkGo">Download</button>
-        </div>
-        <label class="row hint" for="keepVid"><input type="checkbox" id="keepVid" checked> Keep the video in Downloads/Clipforge</label>
-        <div class="progress hidden" id="dlProg"><div class="bar"><i></i></div><div class="hint" id="dlText"></div></div>
-        <div class="chips hidden" id="vidPick"></div>
-        <div class="note" id="linkNote"></div>
-      </div>
-
-      <div id="editor" class="field hidden">
-        <video id="vid" controls playsinline muted preload="auto"></video>
-        <div class="trim">
-          <div class="field">
-            <label class="cap" for="tStart">Start (s)</label>
-            <div class="row"><input type="number" id="tStart" min="0" step="0.05" value="0"><button id="setStart">Here</button></div>
+  <div class="layout">
+    <main class="stack">
+      <!-- DOWNLOAD -->
+      <section id="tool-download" class="stack" role="tabpanel" aria-labelledby="tab-download">
+        <div class="card">
+          <h2>Download a video</h2>
+          <div class="row">
+            <input type="url" id="linkIn" class="grow" placeholder="https://x.com/…/status/…" autocomplete="off" inputmode="url" aria-label="Video link">
+            <button id="linkGo" class="primary" style="min-height:40px;font-size:14px">Download</button>
           </div>
-          <div class="field">
-            <label class="cap" for="tEnd">End (s)</label>
-            <div class="row"><input type="number" id="tEnd" min="0" step="0.05" value="0"><button id="setEnd">Here</button></div>
+          <label class="row hint hidden" for="keepVid" id="keepRow"><input type="checkbox" id="keepVid" checked> Also keep a copy in Downloads/chudkev</label>
+          <div class="progress hidden" id="dlProg"><div class="bar"><i></i></div><div class="hint" id="dlText"></div></div>
+          <div class="chips hidden" id="vidPick"></div>
+          <div class="note" id="linkNote"></div>
+          <label class="drop" for="fileIn" id="drop">
+            <strong>Or open a video from this device</strong>
+            <p>Tap to pick, or drop it anywhere on the page. MP4, MOV, WebM, MKV.</p>
+          </label>
+        </div>
+        <div class="card hidden" id="gotCard">
+          <h2>Ready</h2>
+          <div id="gotFile"></div>
+          <div class="result-actions">
+            <button class="primary" id="gotCompress">Compress it</button>
+            <button id="gotGif">Make a GIF</button>
+            <button id="gotSave">Save video</button>
           </div>
         </div>
-        <div class="bar" id="trimBar" aria-hidden="true"><i></i></div>
-        <div class="stats" id="trimStats"></div>
-        <p class="hint">Trim applies to the GIF and the Discord video. "Save video" always saves the whole original.</p>
-        <div class="actions hidden" id="vidActions">
-          <button id="saveVid">Save video (MP4)<span class="sub" id="saveVidSub"></span></button>
-          <button id="discordBtn">Save under 10 MB for Discord</button>
-          <div class="progress hidden" id="dcProg"><div class="bar"><i></i></div><div class="hint" id="dcText"></div></div>
-          <button id="makeGif" class="on">Make GIF</button>
-          <p class="hint hidden" id="vidHint"></p>
-        </div>
-      </div>
-    </section>
-
-    <!-- RIGHT: settings + result -->
-    <div class="wrap hidden" style="gap:18px" id="gifCol">
-      <section class="card" aria-labelledby="setH">
-        <h2 id="setH">2 · GIF settings</h2>
-        <div class="field">
-          <span class="cap">Frame rate</span>
-          <div class="chips" id="fpsChips"></div>
-          <p class="hint">GIF timing counts in hundredths of a second, so 24 plays as an even mix of 4 and 5; 25 and 50 are exact.</p>
-        </div>
-        <div class="field">
-          <span class="cap">Max width (px)</span>
-          <div class="chips" id="wChips"></div>
-        </div>
-        <div class="field">
-          <span class="cap">Max file size</span>
-          <div class="chips" id="sizeChips"></div>
-          <div class="row"><input type="number" id="sizeCustom" min="0.2" step="0.1" placeholder="Custom MB" style="max-width:140px"><span class="hint">Discord: 10 MB without Nitro.</span></div>
-        </div>
-        <div class="field">
-          <span class="cap">Look</span>
-          <div class="chips" id="qChips"></div>
-          <p class="hint" id="qHint"></p>
-        </div>
-        <details>
-          <summary>More options</summary>
-          <div class="field">
-            <span class="cap">Dithering</span>
-            <div class="chips" id="dChips"></div>
-            <p class="hint">Pattern stays still between frames, so it compresses best. Diffusion is smoother on gradients but larger.</p>
-            <label class="row hint" for="loopIn"><input type="checkbox" id="loopIn" checked> Loop forever</label>
-          </div>
-        </details>
-        <button class="primary" id="go" disabled>Create GIF</button>
-        <div class="progress hidden" id="prog"><div class="bar"><i></i></div><div class="row" style="justify-content:space-between"><span class="hint" id="progText"></span><button id="cancel" style="min-height:32px;padding:4px 10px">Cancel</button></div></div>
       </section>
 
-      <section class="card result" aria-labelledby="resH">
-        <h2 id="resH">3 · Result <span id="resPill"></span></h2>
-        <div class="empty" id="resEmpty">Your GIF shows up here.</div>
-        <img id="resImg" class="hidden" alt="Generated GIF preview">
-        <div class="stats hidden" id="resStats"></div>
-        <div class="row hidden" id="resActions">
-          <button class="primary grow" id="save">Save GIF</button>
-          <button id="showDir" class="hidden">Show in folder</button>
+      <!-- COMPRESS -->
+      <section id="tool-compress" class="stack hidden" role="tabpanel" aria-labelledby="tab-compress">
+        <div class="card">
+          <h2>Compress <small id="cInfo"></small></h2>
+          <div id="cInput"></div>
+          <div id="cEditor"></div>
+          <div class="settings" id="cSettings">
+            <div class="field wide">
+              <span class="cap">Max file size</span>
+              <div class="chips" id="cSize"></div>
+            </div>
+            <div class="field">
+              <span class="cap">Frame rate</span>
+              <div class="chips" id="cFps"></div>
+            </div>
+            <div class="field">
+              <span class="cap">Sound</span>
+              <div class="chips" id="cAudio"></div>
+            </div>
+            <div class="field wide">
+              <span class="cap">Minimum resolution</span>
+              <div class="chips" id="cMin"></div>
+              <p class="hint">Auto picks the sharpest size the file size can keep clean. A higher minimum keeps more pixels, but each one gets fewer bits, so motion turns blocky sooner.</p>
+            </div>
+          </div>
+          <div class="plan" id="cPlan" aria-live="polite"></div>
+          <button class="primary" id="cGo" disabled>Compress</button>
+          <div class="progress hidden" id="cProg"><div class="bar"><i></i></div><div class="row" style="justify-content:space-between"><span class="hint" id="cProgText"></span><button class="small" id="cCancel">Cancel</button></div></div>
+          <div class="note bad hidden" id="cErr"></div>
         </div>
-        <p class="hint hidden" id="saveHint"></p>
+        <div class="card hidden" id="cResult">
+          <h2>Result <span id="cPill"></span></h2>
+          <video id="cOut" controls playsinline preload="metadata"></video>
+          <div class="stats" id="cStats"></div>
+          <p class="hint" id="cNote"></p>
+          <div class="result-actions" id="cActions"></div>
+        </div>
       </section>
-    </div>
+
+      <!-- GIF -->
+      <section id="tool-gif" class="stack hidden" role="tabpanel" aria-labelledby="tab-gif">
+        <div class="card">
+          <h2>Make a GIF <small id="gInfo"></small></h2>
+          <div id="gInput"></div>
+          <div id="gEditor"></div>
+          <div class="note warn hidden" id="gLong"></div>
+          <div class="settings" id="gSettings">
+            <div class="field wide">
+              <span class="cap">Max file size</span>
+              <div class="chips" id="gSize"></div>
+            </div>
+            <div class="field">
+              <span class="cap">Frame rate</span>
+              <div class="chips" id="gFps"></div>
+            </div>
+            <div class="field">
+              <span class="cap">Max width</span>
+              <div class="chips" id="gW"></div>
+            </div>
+            <div class="field wide">
+              <span class="cap">Look</span>
+              <div class="chips" id="gQ"></div>
+              <p class="hint" id="gQHint"></p>
+            </div>
+            <details class="wide">
+              <summary class="hint" style="cursor:pointer">More options</summary>
+              <div class="field" style="margin-top:10px">
+                <span class="cap">Dithering</span>
+                <div class="chips" id="gD"></div>
+                <p class="hint">Pattern stays still between frames, so it compresses best. Diffusion is smoother on gradients but larger.</p>
+                <label class="row hint" for="loopIn"><input type="checkbox" id="loopIn" checked> Loop forever</label>
+              </div>
+            </details>
+          </div>
+          <div class="stats" id="gEst"></div>
+          <button class="primary" id="gGo" disabled>Create GIF</button>
+          <div class="progress hidden" id="gProg"><div class="bar"><i></i></div><div class="row" style="justify-content:space-between"><span class="hint" id="gProgText"></span><button class="small" id="gCancel">Cancel</button></div></div>
+          <div class="note bad hidden" id="gErr"></div>
+        </div>
+        <div class="card hidden" id="gResult">
+          <h2>Result <span id="gPill"></span></h2>
+          <img id="gImg" class="preview-img" alt="The GIF you made">
+          <div class="stats" id="gStats"></div>
+          <p class="hint hidden" id="gNote"></p>
+          <div class="result-actions" id="gActions"></div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="side">
+      <div class="card">
+        <h2>Your files <small id="filesCount"></small></h2>
+        <div class="files" id="fileList"></div>
+        <button id="addFile" class="small" style="justify-self:start">+ Open a video</button>
+        <p class="hint">Files stay in this tab until you close it. Use <b>Send to</b> to pass one to another tool without downloading it.</p>
+      </div>
+    </aside>
   </div>
 </div>
+<input type="file" id="fileIn" accept="video/*,.mp4,.mov,.webm,.mkv,.m4v" class="hidden">
+<dialog id="viewer"><div class="card-in" id="viewerIn"></div></dialog>
+<p class="hint hidden" id="saveMsg" role="status" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--raise);border:1px solid var(--line2);padding:9px 14px;border-radius:10px;z-index:70;max-width:calc(100vw - 32px)"></p>
 
 <script>
 "use strict";
@@ -507,262 +620,422 @@ function fit(o) {
 }
 `;
 
-/* ================= page ================= */
+/* ================= helpers ================= */
 const $ = (id) => document.getElementById(id);
-const S = { fps: 24, width: 0, sizeMB: 10, quality: "balanced", dither: "ordered", srcName: "", srcKey: "", cap: null, gif: null, gifName: "", savedPath: "" };
-let worker = null, desk = null, downloads = null, cancelled = false;
-
-function newWorker() {
-  if (worker) worker.terminate();
-  worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" })));
-  S.cap = null;
-}
-newWorker();
-
-function chips(el, items, key, fmt, onPick) {
-  el.textContent = "";
-  for (const v of items) {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = fmt(v); b.dataset.v = String(v);
-    b.className = S[key] === v ? "on" : "";
-    b.setAttribute("aria-pressed", S[key] === v ? "true" : "false");
-    b.onclick = () => { S[key] = v; for (const c of el.children) { const on = c.dataset.v === String(v); c.className = on ? "on" : ""; c.setAttribute("aria-pressed", on ? "true" : "false"); } onPick && onPick(v); updateStats(); };
-    el.appendChild(b);
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "style") e.style.cssText = v; else e.setAttribute(k, v === true ? "" : v);
   }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c);
+  return e;
 }
-chips($("fpsChips"), [10, 12, 15, 20, 24, 25, 30, 50], "fps", (v) => v + " fps");
-chips($("wChips"), [320, 400, 480, 640, 800, 0], "width", (v) => v ? String(v) : "Source");
-chips($("sizeChips"), [4, 8, 10, 25, 50, 0], "sizeMB", (v) => v ? v + " MB" : "No limit", () => { $("sizeCustom").value = ""; });
-const QH = { smooth: "Most detail and colour accuracy. Bigger files.", balanced: "Skips tiny frame-to-frame noise and compresses harder. Looks almost the same as Smooth, about 20–30% smaller.", compact: "Smallest files. Fine detail gets slightly streaky." };
-chips($("qChips"), ["smooth", "balanced", "compact"], "quality", (v) => v[0].toUpperCase() + v.slice(1), (v) => { $("qHint").textContent = QH[v]; });
-$("qHint").textContent = QH[S.quality];
-chips($("dChips"), ["ordered", "diffusion", "none"], "dither", (v) => ({ ordered: "Pattern", diffusion: "Diffusion", none: "None" })[v]);
-$("sizeCustom").oninput = () => {
-  const v = parseFloat($("sizeCustom").value);
-  if (v > 0) { S.sizeMB = v; for (const c of $("sizeChips").children) { c.className = ""; c.setAttribute("aria-pressed", "false"); } }
-};
-
-/* ---------- tabs ---------- */
-function tab(which) {
-  const f = which === "file";
-  $("tabFile").className = f ? "on" : ""; $("tabLink").className = f ? "" : "on";
-  $("tabFile").setAttribute("aria-selected", String(f)); $("tabLink").setAttribute("aria-selected", String(!f));
-  $("paneFile").classList.toggle("hidden", !f); $("paneLink").classList.toggle("hidden", f);
-}
-$("tabFile").onclick = () => tab("file"); $("tabLink").onclick = () => tab("link");
-
-/* ---------- loading a video ---------- */
-const vid = $("vid");
-let vidUrl = "";
-function showGif(on) {
-  $("gifCol").classList.toggle("hidden", !on);
-  $("grid").classList.toggle("solo", !on);
-}
-function loadBlob(blob, name, fromLink) {
-  if (vidUrl) URL.revokeObjectURL(vidUrl);
-  $("vidActions").classList.toggle("hidden", !fromLink);
-  $("vidHint").classList.add("hidden"); $("dcProg").classList.add("hidden");
-  DC.result = null; DC.busy = false; $("discordBtn").textContent = "Save under 10 MB for Discord"; $("discordBtn").disabled = false;
-  S.fromLink = !!fromLink; $("go").disabled = true;
-  if (fromLink) { lastVideo = { blob, name }; $("saveVidSub").textContent = fmtMB(blob.size); showGif(false); }
-  else { lastVideo = null; showGif(true); }
-  vidUrl = URL.createObjectURL(blob);
-  S.srcName = name.replace(/\.[^.]+$/, "") || "clip";
-  S.srcKey = name + ":" + blob.size + ":" + Date.now();
-  S.cap = null;
-  vid.src = vidUrl;
-  $("editor").classList.remove("hidden");
-  $("srcInfo").textContent = "loading…";
-}
-vid.addEventListener("loadedmetadata", () => {
-  const d = vid.duration;
-  if (!isFinite(d) || !vid.videoWidth) { $("srcInfo").textContent = "can't read this video"; return; }
-  $("tStart").value = "0";
-  $("tEnd").value = (S.fromLink || d <= 20 ? d : 10).toFixed(2);
-  $("tStart").max = $("tEnd").max = d.toFixed(2);
-  $("srcInfo").textContent = vid.videoWidth + "×" + vid.videoHeight + " · " + d.toFixed(1) + " s";
-  $("go").disabled = false;
-  updateStats();
-});
-vid.addEventListener("error", () => { $("srcInfo").textContent = "this browser can't decode that format"; $("go").disabled = true; });
-$("fileIn").onchange = () => { const f = $("fileIn").files[0]; if (f) loadBlob(f, f.name, false); };
-const drop = $("drop");
-["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f && (f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name))) loadBlob(f, f.name, false); });
-
-/* ---------- trim ---------- */
-function trimVals() {
-  const d = vid.duration || 0;
-  let a = Math.max(0, Math.min(d, parseFloat($("tStart").value) || 0));
-  let b = Math.max(0, Math.min(d, parseFloat($("tEnd").value) || d));
-  if (b <= a) b = Math.min(d, a + 1 / Math.max(1, S.fps));
-  return [a, b];
-}
-function estFrames() { const [a, b] = trimVals(); return Math.max(1, Math.floor((b - a) * Math.min(S.fps, 50) + 1e-6)); }
-function updateStats() {
-  if (!vid.duration) return;
-  if (typeof dcStale === "function") dcStale();
-  const [a, b] = trimVals(), d = vid.duration;
-  const i = $("trimBar").firstElementChild; i.style.left = (a / d * 100) + "%"; i.style.width = ((b - a) / d * 100) + "%";
-  const w = S.width ? Math.min(S.width, vid.videoWidth) : vid.videoWidth, h = Math.round(vid.videoHeight * w / vid.videoWidth);
-  const st = $("trimStats"); st.textContent = "";
-  for (const [k, v] of [["length", (b - a).toFixed(2) + " s"], ["frames", estFrames()], ["up to", w + "×" + h]]) {
-    const s = document.createElement("span"); s.append(k + " "); const bb = document.createElement("b"); bb.textContent = v; s.append(bb); st.append(s);
-  }
-}
-$("tStart").oninput = $("tEnd").oninput = updateStats;
-$("setStart").onclick = () => { $("tStart").value = vid.currentTime.toFixed(2); if (parseFloat($("tEnd").value) <= vid.currentTime) $("tEnd").value = Math.min(vid.duration, vid.currentTime + 3).toFixed(2); updateStats(); };
-$("setEnd").onclick = () => { $("tEnd").value = vid.currentTime.toFixed(2); updateStats(); };
-
-/* ---------- frame capture (seek + draw, works in every modern browser) ---------- */
-function seek(t) {
-  return new Promise((res) => {
-    if (Math.abs(vid.currentTime - t) < 0.0005) return res();
-    let done = false;
-    const fin = () => { if (done) return; done = true; vid.removeEventListener("seeked", fin); clearTimeout(to); res(); };
-    const to = setTimeout(fin, 5000);
-    vid.addEventListener("seeked", fin);
-    vid.currentTime = t;
-  });
-}
+const fmtMB = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : n >= 1e7 ? 1 : 2) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+const fmtT = (s) => { if (!isFinite(s)) return "–"; const m = Math.floor(s / 60), r = s - m * 60; return m + ":" + (r < 10 ? "0" : "") + r.toFixed(1); };
+const fmtRate = (b) => b >= 1e6 ? (b / 1e6).toFixed(2) + " Mb/s" : Math.round(b / 1e3) + " kb/s";
+const baseName = (n) => (n.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 70) || "clip");
 const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-async function capture(a, b, fps, wantW) {
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  let w = Math.min(wantW || vw, vw), h = Math.max(1, Math.round(vh * w / vw));
-  const n = Math.max(1, Math.floor((b - a) * fps + 1e-6));
-  const capBytes = isPhone ? 220e6 : 450e6;
-  let shrunk = false;
-  if (n * w * h * 4 > capBytes) { const f = Math.sqrt(capBytes / (n * w * h * 4)); w = Math.max(64, Math.floor(w * f)); h = Math.max(1, Math.round(vh * w / vw)); shrunk = true; }
-  const key = S.srcKey + "|" + a + "|" + b;
-  if (S.cap && S.cap.key === key && S.cap.fps >= fps && S.cap.w >= w) return { reused: true, shrunk: S.cap.shrunk };
-  newWorker();
-  worker.postMessage({ type: "reset", w, h, fps });
-  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-  const ctx = cv.getContext("2d", { willReadFrequently: true });
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  vid.pause();
-  try { await vid.play(); vid.pause(); } catch (_) { /* some browsers refuse; seeking still works */ }
-  for (let i = 0; i < n; i++) {
-    if (cancelled) throw new Error("cancelled");
-    await seek(Math.min(vid.duration - 0.001, a + i / fps + 0.0005));
-    ctx.drawImage(vid, 0, 0, w, h);
-    const buf = ctx.getImageData(0, 0, w, h).data.buffer;
-    worker.postMessage({ type: "frame", buf }, [buf]);
-    if ((i & 1) === 0) setProg("Reading frames " + (i + 1) + " / " + n, (i + 1) / n * 0.35);
-  }
-  S.cap = { key, fps, w, shrunk };
-  return { reused: false, shrunk };
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const icon = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = d; return s; };
+const IC = { send: '<path d="M5 12h14M13 6l6 6-6 6"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>', save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M6 13v6h12v-6"/>' };
+
+let msgTimer = 0;
+function say(text) { const m = $("saveMsg"); m.textContent = text; m.classList.remove("hidden"); clearTimeout(msgTimer); msgTimer = setTimeout(() => m.classList.add("hidden"), 4200); }
+
+/* chip group: options [{v, label, sub}], current value getter/setter */
+function chipGroup(box, opts, get, set) {
+  box.textContent = "";
+  const btns = opts.map((o) => {
+    const b = el("button", { type: "button", "aria-pressed": "false" }, o.label, o.sub ? el("small", { text: o.sub }) : null);
+    b.onclick = () => { set(o.v); sync(); };
+    box.append(b); return [o.v, b];
+  });
+  function sync() { const cur = get(); for (const [v, b] of btns) b.setAttribute("aria-pressed", String(v === cur)); }
+  sync();
+  return { sync, box };
+}
+/* chips plus a "custom number" box at the end (used for sizes) */
+function sizeChips(box, presets, state, key, onChange) {
+  const g = chipGroup(box, presets, () => state[key], (v) => { state[key] = v; inp.value = ""; inp.classList.remove("on"); onChange(); });
+  const inp = el("input", { type: "number", min: "0.5", step: "0.5", placeholder: "Custom", "aria-label": "Custom size in MB", inputmode: "decimal" });
+  const wrap = el("span", { class: "row", style: "gap:6px;flex-wrap:nowrap" }, inp, el("span", { class: "hint", text: "MB" }));
+  box.append(wrap);
+  inp.oninput = () => {
+    const v = parseFloat(inp.value);
+    if (v > 0) { state[key] = v; inp.classList.add("on"); for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", "false"); onChange(); }
+  };
+  return g;
 }
 
-/* ---------- encode ---------- */
-function setProg(text, p) { $("prog").classList.remove("hidden"); $("progText").textContent = text; $("prog").querySelector("i").style.width = Math.round(p * 100) + "%"; }
-function fmtMB(n) { return n >= 1048576 ? (n / 1048576).toFixed(2) + " MB" : Math.round(n / 1024) + " KB"; }
-$("cancel").onclick = () => { cancelled = true; newWorker(); $("prog").classList.add("hidden"); $("go").disabled = false; };
-$("go").onclick = async () => {
-  if (!vid.duration) return;
-  cancelled = false; $("go").disabled = true;
-  const [a, b] = trimVals(); const fps = Math.min(S.fps, 50);
-  try {
-    const capR = await capture(a, b, fps, S.width);
-    setProg("Encoding…", 0.38);
-    const target = S.sizeMB ? Math.floor(S.sizeMB * 1048576) : 0;
-    const result = await new Promise((res, rej) => {
-      worker.onmessage = (e) => {
-        const m = e.data;
-        if (m.type === "progress") setProg((m.attempt > 1 ? "Fitting to " + S.sizeMB + " MB, pass " + m.attempt : "Encoding") + " · " + Math.round(m.p * 100) + "%", 0.38 + 0.62 * m.p);
-        else if (m.type === "done") res(m); else if (m.type === "error") rej(new Error(m.message));
+/* ================= files: everything made or opened in this tab ================= */
+const files = [];
+let fileSeq = 1;
+const ORIGIN = { download: "Downloaded", device: "From device", compress: "Compressed", gif: "GIF" };
+
+function addFile(blob, name, origin, extra) {
+  const f = Object.assign({ id: fileSeq++, blob, name, origin, kind: /\.gif$/i.test(name) || blob.type === "image/gif" ? "gif" : "video", url: URL.createObjectURL(blob), thumb: "", dur: 0, w: 0, h: 0, trim: null, probe: null }, extra || {});
+  files.unshift(f);
+  if (f.kind === "gif") f.thumb = f.url; else queueThumb(f);
+  renderFiles(f.id);
+  return f;
+}
+function removeFile(f) {
+  const i = files.indexOf(f); if (i < 0) return;
+  files.splice(i, 1);
+  for (const t of [compress, gif]) if (t.file === f) t.setFile(null);
+  if (got.file === f) showGot(null);
+  setTimeout(() => URL.revokeObjectURL(f.url), 1000);
+  renderFiles();
+}
+function fileMeta(f, full) {
+  const parts = [fmtMB(f.blob.size)];
+  if (f.dur && f.kind === "video") parts.push(fmtT(f.dur).replace(/\.\d$/, ""));
+  parts.push(ORIGIN[f.origin] || "");
+  if (full && f.w) parts.push(f.w + "×" + f.h);
+  return parts.filter(Boolean).join(" · ");
+}
+function thumbEl(f) {
+  const t = el("div", { class: "th", "aria-hidden": "true" });
+  if (f.thumb) t.style.backgroundImage = "url(" + f.thumb + ")"; else t.textContent = f.kind === "gif" ? "GIF" : "…";
+  return t;
+}
+function fileRow(f, opts) {
+  opts = opts || {};
+  const act = el("div", { class: "act" });
+  const row = el(opts.tag || "div", { class: "file", "data-id": f.id, type: opts.tag === "button" ? "button" : null },
+    thumbEl(f), el("div", { class: "nm", title: f.name, text: f.name }), el("div", { class: "sub" }, el("div", { class: "mt", text: fileMeta(f, opts.actions === false) }), act));
+  if (opts.actions !== false) {
+    if (f.kind === "video") act.append(el("button", { type: "button", title: "Send to another tool", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); sendMenu(f, e.currentTarget); } }, icon(IC.send), "Send to"));
+    act.append(el("button", { type: "button", class: "ghost", title: "More", "aria-label": "More actions for " + f.name, "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); moreMenu(f, e.currentTarget); } }, icon(IC.more)));
+  }
+  row.act = act;
+  return row;
+}
+function renderFiles(flashId) {
+  const list = $("fileList"); list.textContent = "";
+  $("filesCount").textContent = files.length ? String(files.length) : "";
+  if (!files.length) list.append(el("div", { class: "files-empty", text: "Nothing yet. Downloads, opened videos, and everything you make show up here." }));
+  for (const f of files) {
+    const r = fileRow(f);
+    for (const k of [".th", ".nm", ".mt"]) r.querySelector(k).addEventListener("click", () => openViewer(f));
+    if (f.id === flashId && !reduceMotion) r.classList.add("flash");
+    list.append(r);
+  }
+  compress.renderInput(); gif.renderInput();
+  if (got.file) showGot(got.file);
+}
+
+/* thumbnails + duration/size, one file at a time through a hidden video element */
+const thumbQ = []; let thumbBusy = false;
+function queueThumb(f) { thumbQ.push(f); pumpThumbs(); }
+async function pumpThumbs() {
+  if (thumbBusy) return; thumbBusy = true;
+  while (thumbQ.length) {
+    const f = thumbQ.shift(); if (!files.includes(f)) continue;
+    await new Promise((res) => {
+      const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto";
+      let done = false;
+      const fin = () => { if (done) return; done = true; clearTimeout(to); v.removeAttribute("src"); v.load(); res(); };
+      const to = setTimeout(fin, 8000);
+      v.onloadedmetadata = () => { f.dur = isFinite(v.duration) ? v.duration : 0; f.w = v.videoWidth; f.h = v.videoHeight; v.currentTime = Math.min(1, (f.dur || 0) / 3); };
+      v.onseeked = () => {
+        try { const c = document.createElement("canvas"), s = 128 / Math.max(1, v.videoWidth); c.width = 128; c.height = Math.max(1, Math.round(v.videoHeight * s)); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); f.thumb = c.toDataURL("image/jpeg", 0.7); } catch (_) {}
+        fin();
       };
-      worker.onerror = (e) => rej(new Error(e.message || "worker crashed"));
-      worker.postMessage({ type: "encode", opts: { width: S.width, fps, target, quality: S.quality, dither: S.dither, loop: $("loopIn").checked } });
+      v.onerror = fin;
+      v.src = f.url;
     });
-    showResult(result, capR);
-  } catch (err) {
-    if (err.message !== "cancelled") { setProg("Failed: " + err.message, 0); }
-  } finally { if (!cancelled) $("prog").classList.add("hidden"); $("go").disabled = false; }
-};
-
-let gifUrl = "";
-function showResult(r, capR) {
-  const inf = r.info;
-  S.gif = new Blob([r.gif], { type: "image/gif" });
-  S.gifName = (S.srcName.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "clip") + ".gif";
-  S.savedPath = "";
-  if (gifUrl) URL.revokeObjectURL(gifUrl);
-  gifUrl = URL.createObjectURL(S.gif);
-  $("resImg").src = gifUrl; $("resImg").classList.remove("hidden");
-  $("resEmpty").classList.add("hidden");
-  const st = $("resStats"); st.textContent = ""; st.classList.remove("hidden");
-  for (const [k, v] of [["size", fmtMB(inf.size)], ["dims", inf.w + "×" + inf.h], ["fps", inf.fps], ["frames", inf.frames + " (" + inf.written + " stored)"], ["colours", inf.colors]]) {
-    const s = document.createElement("span"); s.append(k + " "); const bb = document.createElement("b"); bb.textContent = String(v); s.append(bb); st.append(s);
+    renderFiles();
   }
-  const pill = $("resPill"); pill.textContent = "";
-  const p = document.createElement("span");
-  if (inf.missed) { p.className = "pill bad"; p.textContent = "over limit: shorten the clip"; }
-  else if (inf.attempts > 1) { p.className = "pill warn"; p.textContent = "fitted in " + inf.attempts + " passes"; }
-  else { p.className = "pill ok"; p.textContent = "fits"; }
-  pill.append(p);
-  const notes = [];
-  if (inf.attempts > 1 && !inf.missed) notes.push("Scaled to fit " + S.sizeMB + " MB. For a bigger picture, shorten the clip or lower the frame rate.");
-  if (capR && capR.shrunk) notes.push("Width was capped to keep memory in check on this device. Shorten the clip for full resolution.");
-  $("saveHint").textContent = notes.join(" ");
-  $("saveHint").classList.toggle("hidden", !notes.length);
-  $("resActions").classList.remove("hidden");
-  $("showDir").classList.add("hidden");
+  thumbBusy = false;
 }
 
-/* ---------- saving: desktop folder, claude downloads, or a plain browser download ---------- */
-async function saveBlob(blob, name, hint) {
-  const show = (t) => { hint.textContent = t; hint.classList.remove("hidden"); };
+/* ---------- menus ---------- */
+let openMenuEl = null;
+function closeMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
+function showMenu(anchor, items) {
+  closeMenu();
+  const m = el("div", { class: "menu", role: "menu" });
+  for (const it of items) {
+    if (it === "-") { m.append(el("hr")); continue; }
+    if (it.label) { m.append(el("div", { class: "lbl", text: it.label })); continue; }
+    m.append(el("button", { type: "button", role: "menuitem", class: it.danger ? "danger" : "", disabled: it.disabled, title: it.title, onclick: () => { closeMenu(); it.run(); } }, it.text));
+  }
+  document.body.append(m); openMenuEl = m; m.anchor = anchor;
+  placeMenu();
+  const first = m.querySelector("button:not(:disabled)"); if (first) first.focus({ preventScroll: true });
+}
+/* menus stay attached to their button while the page scrolls */
+function placeMenu() {
+  const m = openMenuEl; if (!m) return;
+  if (!m.anchor.isConnected) return closeMenu();
+  const r = m.anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  const x = Math.min(window.innerWidth - mw - 8, Math.max(8, r.right - mw));
+  let y = r.bottom + 6;
+  if (y + mh > window.innerHeight - 8 && r.top - mh - 6 >= 8) y = r.top - mh - 6;
+  m.style.left = x + "px"; m.style.top = y + "px";
+}
+document.addEventListener("pointerdown", (e) => { if (openMenuEl && !openMenuEl.contains(e.target)) closeMenu(); }, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMenu();
+  if (openMenuEl && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    const bs = [...openMenuEl.querySelectorAll("button:not(:disabled)")], i = bs.indexOf(document.activeElement);
+    e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
+  }
+});
+window.addEventListener("resize", placeMenu);
+document.addEventListener("scroll", placeMenu, true);
+
+const TOOLS = { compress: "Compress", gif: "Make a GIF" };
+function sendTo(f, tool) { const t = tool === "compress" ? compress : gif; t.setFile(f); showTool(tool); if ($("viewer").open) $("viewer").close(); }
+function sendMenu(f, anchor) {
+  showMenu(anchor, [{ label: "Send to" }, ...Object.entries(TOOLS).map(([k, label]) => {
+    const t = k === "compress" ? compress : gif, here = t.file === f;
+    return { text: label + (here ? " (open there)" : ""), run: () => sendTo(f, k) };
+  })]);
+}
+function moreMenu(f, anchor) {
+  const items = [{ text: "Preview", run: () => openViewer(f) }, { text: "Save to device", run: () => saveFile(f) }];
+  if (canShareFiles) items.push({ text: "Share…", run: () => shareFile(f) });
+  items.push("-", { text: "Remove from list", danger: true, run: () => removeFile(f) });
+  showMenu(anchor, items);
+}
+
+/* ---------- preview dialog ---------- */
+function openViewer(f) {
+  const d = $("viewer"), box = $("viewerIn"); box.textContent = "";
+  const media = f.kind === "gif" ? el("img", { class: "preview-img", src: f.url, alt: f.name }) : el("video", { src: f.url, controls: true, playsinline: true, preload: "metadata" });
+  const acts = el("div", { class: "result-actions" });
+  if (f.kind === "video") {
+    acts.append(el("button", { class: "primary", type: "button", onclick: () => sendTo(f, "compress") }, "Compress"));
+    acts.append(el("button", { type: "button", onclick: () => sendTo(f, "gif") }, "Make GIF"));
+  }
+  acts.append(el("button", { type: "button", class: f.kind === "gif" ? "primary" : "", onclick: () => saveFile(f) }, icon(IC.save), "Save"));
+  if (canShareFiles) acts.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
+  acts.append(el("button", { type: "button", class: "ghost", onclick: () => d.close() }, "Close"));
+  box.append(el("h2", null, el("span", { style: "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", text: f.name }), el("small", { text: fileMeta(f) })), media, acts);
+  d.showModal();
+}
+$("viewer").addEventListener("click", (e) => { if (e.target === $("viewer")) $("viewer").close(); });
+$("viewer").addEventListener("close", () => { const v = $("viewerIn").querySelector("video"); if (v) v.pause(); });
+
+/* ---------- saving and sharing ---------- */
+let desk = null, downloads = null;
+const inArtifact = !!(window.claude && window.claude.use);
+const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([""], "x.mp4", { type: "video/mp4" })] })); } catch (_) { return false; } })();
+async function saveFile(f) {
   try {
     if (desk && desk.fs && (await desk.permissions.state("full-access")) === "granted") {
-      const dir = "~/Downloads/Clipforge"; await desk.fs.mkdir(dir, { recursive: true });
-      const ext = name.slice(name.lastIndexOf(".")); let path = dir + "/" + name, i = 2;
-      while (await desk.fs.exists(path)) path = dir + "/" + name.replace(ext, " (" + (i++) + ")" + ext);
-      await desk.fs.writeFile(path, new Uint8Array(await blob.arrayBuffer()));
-      S.savedPath = path; $("showDir").classList.remove("hidden");
-      return show("Saved to " + path.replace(/^~\//, "") + ".");
+      const dir = "~/Downloads/chudkev"; await desk.fs.mkdir(dir, { recursive: true });
+      const ext = f.name.slice(f.name.lastIndexOf(".")); let path = dir + "/" + f.name, i = 2;
+      while (await desk.fs.exists(path)) path = dir + "/" + f.name.replace(ext, " (" + (i++) + ")" + ext);
+      await desk.fs.writeFile(path, new Uint8Array(await f.blob.arrayBuffer()));
+      return say("Saved to " + path.replace(/^~\//, ""));
     }
-    if (downloads) { await downloads.save({ filename: name, data: blob }); return show("Saved. On a phone you can also long-press the preview to save or share it."); }
+    if (downloads) { await downloads.save({ filename: f.name, data: f.blob }); return say("Saved " + f.name); }
     if (inArtifact) throw { code: "unavailable" };
-    const a = document.createElement("a"), u = URL.createObjectURL(blob);
-    a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 60000);
-    show(/\.gif$/i.test(name) ? "Downloading " + name + ". On a phone you can also long-press the preview to save or share it." : "Downloading " + name + ".");
+    const a = document.createElement("a"); a.href = f.url; a.download = f.name; document.body.append(a); a.click(); a.remove();
+    say("Downloading " + f.name + (isPhone && canShareFiles ? ". Share also sends it straight to Discord or Photos." : ""));
   } catch (e) {
-    const c = e && e.code;
-    show(c === "declined" ? "Save cancelled." : c === "host_unavailable" ? "This app can't save files. Long-press the preview to save it, or open the page in a browser." : "Saving isn't available here. Long-press (or right-click) the preview and choose Save image.");
+    say(e && e.code === "declined" ? "Save cancelled." : "Saving isn't available here. Long-press or right-click the preview to save it.");
   }
 }
-$("save").onclick = () => { if (S.gif) saveBlob(S.gif, S.gifName, $("saveHint")); };
-$("showDir").onclick = () => { if (S.savedPath && desk) desk.shell.showItemInFolder(S.savedPath).catch(() => {}); };
+async function shareFile(f) {
+  try { await navigator.share({ files: [new File([f.blob], f.name, { type: f.blob.type || (f.kind === "gif" ? "image/gif" : "video/mp4") })] }); }
+  catch (e) { if (e && e.name !== "AbortError") say("Couldn't share: " + (e.message || e)); }
+}
+function resultActions(box, f) {
+  box.textContent = "";
+  box.append(el("button", { class: "primary", type: "button", onclick: () => saveFile(f) }, icon(IC.save), "Save " + (f.kind === "gif" ? "GIF" : "video")));
+  if (canShareFiles) box.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
+  if (f.kind === "video") box.append(el("button", { type: "button", "aria-haspopup": "menu", onclick: (e) => sendMenu(f, e.currentTarget) }, icon(IC.send), "Send to"));
+}
 
-/* ---------- links ---------- */
-// The Claude artifact sandbox blocks all outside requests, so links work on the hosted copy (any static host) or in the desktop app.
-const HOSTED_URL = "https://aziumaki-design.github.io/chudkev-downloader/";
-const inArtifact = !!(window.claude && window.claude.use);
+/* ---------- opening files from the device ---------- */
+const VIDEO_RE = /\.(mp4|mov|webm|mkv|m4v|avi|3gp)$/i;
+function openDeviceFile(file, target) {
+  if (!file) return;
+  if (!(file.type.startsWith("video/") || VIDEO_RE.test(file.name))) { say("That isn't a video file."); return; }
+  const f = addFile(file, file.name, "device");
+  if (target) target.setFile(f); else if (current === "download") showGot(f); else (current === "compress" ? compress : gif).setFile(f);
+}
+let pickTarget = null;
+function pickFromDevice(target) { pickTarget = target || null; $("fileIn").value = ""; $("fileIn").click(); }
+$("fileIn").onchange = () => { const f = $("fileIn").files[0]; openDeviceFile(f, pickTarget); pickTarget = null; };
+$("addFile").onclick = () => pickFromDevice(null);
+$("drop").addEventListener("click", (e) => { e.preventDefault(); pickFromDevice(null); });
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { dragDepth++; document.body.classList.add("dragging"); } });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+window.addEventListener("dragover", (e) => { e.preventDefault(); });
+window.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) openDeviceFile(f, null); });
+
+/* ================= tool switching ================= */
+let current = "download";
+function showTool(name, noScroll) {
+  current = name;
+  for (const b of document.querySelectorAll(".tools button")) b.setAttribute("aria-selected", String(b.dataset.tool === name));
+  for (const t of ["download", "compress", "gif"]) $("tool-" + t).classList.toggle("hidden", t !== name);
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  for (const t of [compress, gif]) if (t.name !== name) t.editor.pause();
+  if (!noScroll && window.scrollY > 80) window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+}
+for (const b of document.querySelectorAll(".tools button")) b.onclick = () => showTool(b.dataset.tool);
+
+/* ================= the trim editor (one per tool) ================= */
+class Editor {
+  constructor(root, onChange) {
+    this.onChange = onChange; this.file = null; this.a = 0; this.b = 0;
+    this.video = el("video", { controls: true, playsinline: true, preload: "auto" });
+    this.sel = el("div", { class: "sel" }); this.ph = el("div", { class: "ph" });
+    this.hA = el("div", { class: "hd", tabindex: "0", role: "slider", "aria-label": "Start" });
+    this.hB = el("div", { class: "hd", tabindex: "0", role: "slider", "aria-label": "End" });
+    this.track = el("div", { class: "track", title: "Drag the handles to trim. Click to jump." }, el("div", { class: "rail" }), this.sel, this.ph, this.hA, this.hB);
+    this.inA = el("input", { type: "number", min: "0", step: "0.1", "aria-label": "Start in seconds" });
+    this.inB = el("input", { type: "number", min: "0", step: "0.1", "aria-label": "End in seconds" });
+    this.len = el("div", { class: "len" });
+    const here = (which) => el("button", { type: "button", title: "Use the current playback position", onclick: () => { const t = this.video.currentTime; which === "a" ? this.set(t, Math.max(this.b, t + 0.1)) : this.set(Math.min(this.a, t - 0.1), t); } }, "Here");
+    const times = el("div", { class: "times" },
+      el("div", { class: "field" }, el("span", { class: "cap", text: "Start (s)" }), el("div", { class: "row" }, this.inA, here("a"))),
+      el("div", { class: "field" }, el("span", { class: "cap", text: "End (s)" }), el("div", { class: "row" }, this.inB, here("b"))),
+      this.len);
+    this.wrap = el("div", { class: "trim hidden" }, this.video, this.track, times);
+    root.append(this.wrap);
+    this.inA.onchange = () => this.set(parseFloat(this.inA.value) || 0, this.b);
+    this.inB.onchange = () => this.set(this.a, parseFloat(this.inB.value) || this.dur);
+    this.video.addEventListener("loadedmetadata", () => {
+      const f = this.file; if (!f) return;
+      this.dur = isFinite(this.video.duration) ? this.video.duration : 0;
+      if (!f.dur) { f.dur = this.dur; f.w = this.video.videoWidth; f.h = this.video.videoHeight; }
+      const [a, b] = f.trim || [0, this.dur];
+      this.set(a, b, true);
+      this.ready = this.dur > 0 && this.video.videoWidth > 0;
+      this.onChange(this.ready ? "ready" : "error");
+    });
+    this.video.addEventListener("error", () => { if (this.file) { this.ready = false; this.onChange("error"); } });
+    this.video.addEventListener("timeupdate", () => this.drawPh());
+    this.video.addEventListener("play", () => {
+      if (this.video.currentTime < this.a - 0.05 || this.video.currentTime >= this.b - 0.05) this.video.currentTime = this.a;
+      const loop = () => { if (this.video.paused) return; if (this.video.currentTime >= this.b) this.video.currentTime = this.a; this.drawPh(); requestAnimationFrame(loop); };
+      requestAnimationFrame(loop);
+    });
+    this.drag(this.hA, "a"); this.drag(this.hB, "b");
+    this.track.addEventListener("pointerdown", (e) => { if (e.target.classList.contains("hd") || !this.dur) return; this.video.currentTime = this.timeAt(e.clientX); this.drawPh(); });
+    for (const [h, k] of [[this.hA, "a"], [this.hB, "b"]]) h.addEventListener("keydown", (e) => {
+      const step = e.shiftKey ? 1 : 0.1, d = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -step : e.key === "ArrowRight" || e.key === "ArrowUp" ? step : 0;
+      if (!d) return; e.preventDefault();
+      k === "a" ? this.set(this.a + d, this.b) : this.set(this.a, this.b + d);
+    });
+  }
+  timeAt(x) { const r = this.track.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * this.dur; }
+  drag(h, k) {
+    h.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); h.setPointerCapture(e.pointerId); this.video.pause();
+      const move = (ev) => { const t = this.timeAt(ev.clientX); if (k === "a") this.set(Math.min(t, this.b - 0.1), this.b); else this.set(this.a, Math.max(t, this.a + 0.1)); this.video.currentTime = k === "a" ? this.a : this.b; };
+      const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); };
+      h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+    });
+  }
+  set(a, b, quiet) {
+    const d = this.dur || 0;
+    a = Math.max(0, Math.min(d, a)); b = Math.max(0, Math.min(d, b));
+    if (b - a < 0.1) { if (b >= d) a = Math.max(0, b - 0.1); else b = Math.min(d, a + 0.1); }
+    this.a = Math.round(a * 100) / 100; this.b = Math.round(b * 100) / 100;
+    if (this.file) this.file.trim = this.a < 0.01 && this.b > d - 0.01 ? null : [this.a, this.b];
+    if (document.activeElement !== this.inA) this.inA.value = this.a.toFixed(2);
+    if (document.activeElement !== this.inB) this.inB.value = this.b.toFixed(2);
+    this.inA.max = this.inB.max = d.toFixed(2);
+    const pa = d ? this.a / d * 100 : 0, pb = d ? this.b / d * 100 : 100;
+    this.sel.style.left = pa + "%"; this.sel.style.width = (pb - pa) + "%";
+    this.hA.style.left = pa + "%"; this.hB.style.left = pb + "%";
+    this.hA.setAttribute("aria-valuetext", fmtT(this.a)); this.hB.setAttribute("aria-valuetext", fmtT(this.b));
+    this.len.textContent = "Length " + fmtT(this.b - this.a) + (this.file && this.file.trim ? "" : " (whole video)");
+    this.drawPh();
+    if (!quiet) this.onChange("trim");
+  }
+  drawPh() { this.ph.style.left = (this.dur ? this.video.currentTime / this.dur * 100 : 0) + "%"; }
+  load(f) {
+    this.file = f; this.ready = false; this.dur = 0;
+    this.wrap.classList.toggle("hidden", !f);
+    if (!f) { this.video.removeAttribute("src"); this.video.load(); return; }
+    this.video.src = f.url;
+  }
+  pause() { if (!this.video.paused) this.video.pause(); }
+  get range() { return [this.a, this.b]; }
+  get whole() { return !this.file || !this.file.trim; }
+}
+
+/* a tool = an input picker + an editor; compress and gif both use this */
+function makeTool(name, inputBox, editorBox, infoEl, onFile, onChange) {
+  const t = { name, file: null };
+  t.editor = new Editor(editorBox, (why) => {
+    t.editor.failed = why === "error";
+    if (why === "error") infoEl.textContent = "can't play this video here";
+    else if (t.file) infoEl.textContent = t.file.w ? t.file.w + "×" + t.file.h + " · " + fmtT(t.file.dur) : "";
+    onChange(why);
+  });
+  t.setFile = (f) => {
+    if (t.file === f) { t.renderInput(); return; }
+    t.file = f; t.editor.failed = false; infoEl.textContent = f ? "loading…" : "";
+    t.editor.load(f); t.renderInput(); onFile(f);
+  };
+  t.renderInput = () => {
+    inputBox.textContent = "";
+    if (t.file) {
+      const r = fileRow(t.file, { actions: false });
+      r.classList.add("input");
+      r.act.append(el("button", { type: "button", "aria-haspopup": "menu", onclick: (e) => changeMenu(t, e.currentTarget) }, "Change"));
+      inputBox.append(r);
+      return;
+    }
+    const vids = files.filter((f) => f.kind === "video");
+    const box = el("div", { class: "field" });
+    if (vids.length) {
+      box.append(el("span", { class: "cap", text: "Pick a video" }));
+      const g = el("div", { class: "pickgrid" });
+      for (const f of vids.slice(0, 6)) { const r = fileRow(f, { actions: false, tag: "button" }); r.onclick = () => t.setFile(f); g.append(r); }
+      box.append(g);
+      box.append(el("button", { type: "button", class: "small", style: "justify-self:start", onclick: () => pickFromDevice(t) }, "Open another from this device"));
+    } else {
+      box.append(el("label", { class: "drop", onclick: (e) => { e.preventDefault(); pickFromDevice(t); } }, el("strong", { text: "Open a video" }), el("p", { text: "Tap to pick or drop it here, or download one in the Download tab first." })));
+    }
+    inputBox.append(box);
+  };
+  return t;
+}
+function changeMenu(t, anchor) {
+  const vids = files.filter((f) => f.kind === "video" && f !== t.file);
+  showMenu(anchor, [...(vids.length ? [{ label: "Your files" }] : []), ...vids.slice(0, 8).map((f) => ({ text: f.name.length > 34 ? f.name.slice(0, 32) + "…" : f.name, title: f.name, run: () => t.setFile(f) })), ...(vids.length ? ["-"] : []), { text: "Open from this device…", run: () => pickFromDevice(t) }]);
+}
+
+/* ================= DOWNLOAD ================= */
+const got = { file: null };
+function showGot(f) {
+  got.file = f; $("gotCard").classList.toggle("hidden", !f);
+  if (!f) return;
+  const box = $("gotFile"); box.textContent = "";
+  const r = fileRow(f, { actions: false }); r.classList.add("input"); box.append(r);
+}
+$("gotCompress").onclick = () => got.file && sendTo(got.file, "compress");
+$("gotGif").onclick = () => got.file && sendTo(got.file, "gif");
+$("gotSave").onclick = () => got.file && saveFile(got.file);
+
+const HOSTED_URL = "https://aziumaki-design.github.io/chudkev/";
 let linkMode = inArtifact ? "artifact" : "web";
-let lastVideo = null; // { blob, name }
 const linkTimes = [];
-
 function linkNote(kind) {
   const n = $("linkNote"); n.textContent = ""; n.className = "note";
-  $("keepVid").parentElement.classList.toggle("hidden", kind !== "desktop");
-  if (kind === "desktop") { n.textContent = "Any site yt-dlp supports. Downloads on this computer, then loads the video here."; return; }
-  if (kind === "web") { n.textContent = "X / Twitter links download straight to this device. For TikTok or Instagram, save the video in its app, then pick it under From file."; return; }
-  const p = document.createElement("p"); p.style.margin = "0 0 8px";
-  p.textContent = "Links don't work inside Claude: the preview blocks outside requests. Use the hosted copy of this page instead, on any phone or computer.";
-  n.append(p);
-  if (HOSTED_URL) { const a = document.createElement("a"); a.href = HOSTED_URL; a.textContent = "Open the hosted Clipforge"; a.style.color = "var(--accent)"; n.append(a); }
-  if (kind === "installable") {
-    const b = document.createElement("button"); b.textContent = "Or install as a desktop app (uses yt-dlp)"; b.style.marginTop = "10px"; b.style.display = "block";
-    b.onclick = () => desk.install.request().catch(() => {});
-    n.append(b);
-  }
+  $("keepRow").classList.toggle("hidden", kind !== "desktop");
+  if (kind === "desktop") { n.textContent = "Any site yt-dlp supports. It downloads on this computer, then opens here."; return; }
+  if (kind === "web") { n.textContent = "X / Twitter links download straight to this device. For TikTok or Instagram, save the video in its app, then open it below."; return; }
+  n.append(el("p", { style: "margin:0 0 8px", text: "Links don't work inside Claude: the preview blocks outside requests. Use the hosted page instead, on any phone or computer." }));
+  n.append(el("a", { href: HOSTED_URL, style: "color:var(--accent)", text: "Open chudkev" }));
+  if (kind === "installable") n.append(el("button", { style: "margin-top:10px;display:flex", onclick: () => desk.install.request().catch(() => {}) }, "Or install as a desktop app (uses yt-dlp)"));
 }
 linkNote(linkMode);
 $("linkGo").disabled = linkMode === "artifact";
-
 function rateOk() {
   const now = Date.now();
   while (linkTimes.length && now - linkTimes[0] > 60000) linkTimes.shift();
@@ -771,23 +1044,21 @@ function rateOk() {
 }
 const linkSay = (t, bad) => { $("dlProg").classList.remove("hidden"); const x = $("dlText"); x.textContent = t; x.style.color = bad ? "var(--bad)" : ""; };
 const linkBar = (f) => { $("dlProg").querySelector("i").style.width = Math.round(f * 100) + "%"; };
-
 async function fetchWithProgress(url, label) {
   const res = await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" });
   if (!res.ok) throw new Error("the video server answered " + res.status);
   const total = +res.headers.get("content-length") || 0;
   if (!res.body || !res.body.getReader) return await res.blob();
-  const reader = res.body.getReader(), chunks = []; let got = 0;
+  const reader = res.body.getReader(), chunks = []; let n = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value); got += value.length;
-    if (total) linkBar(got / total);
-    linkSay(label + " " + fmtMB(got) + (total ? " / " + fmtMB(total) : ""));
+    chunks.push(value); n += value.length;
+    if (total) linkBar(n / total);
+    linkSay(label + " " + fmtMB(n) + (total ? " / " + fmtMB(total) : ""));
   }
   return new Blob(chunks, { type: "video/mp4" });
 }
-
 function pickVariant(v) {
   const mp4 = (v.variants || []).filter((x) => /mp4/.test(x.content_type || x.url || ""));
   const dims = (u) => { const m = /\/(\d+)x(\d+)\//.exec(u || ""); return m ? Math.max(+m[1], +m[2]) : 0; };
@@ -795,19 +1066,17 @@ function pickVariant(v) {
   const list = (ok.length ? ok : mp4).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
   return list.length ? list[0].url : v.url;
 }
-
+function downloaded(blob, name) { const f = addFile(blob, name, "download"); showGot(f); linkBar(1); linkSay("Done: " + name + " (" + fmtMB(blob.size) + ")"); }
 async function getTweetVideo(url) {
   const m = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/[^/]+\/status(?:es)?\/(\d+)/i.exec(url);
-  if (!m) { linkSay("Only X / Twitter links work here. For other sites, save the video in its app and pick it under From file.", true); return; }
+  if (!m) { linkSay("Only X / Twitter links work here. For other sites, save the video in its app and open it below.", true); return; }
   const wait = rateOk();
   if (wait) { linkSay("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
   linkBar(0); linkSay("Looking up the post…");
   let j;
-  try {
-    const r = await fetch("https://api.fxtwitter.com/status/" + m[1], { credentials: "omit" });
-    j = await r.json();
-  } catch (e) {
-    if (inArtifact) { linkNote("artifact"); linkSay("Blocked inside Claude. Open the hosted copy of this page.", true); return; }
+  try { j = await (await fetch("https://api.fxtwitter.com/status/" + m[1], { credentials: "omit" })).json(); }
+  catch (e) {
+    if (inArtifact) { linkNote("artifact"); linkSay("Blocked inside Claude. Open the hosted page.", true); return; }
     linkSay("Couldn't reach the lookup service (api.fxtwitter.com). Check your connection, or try again in a minute.", true); return;
   }
   const vids = (((j || {}).tweet || {}).media || {}).videos || [];
@@ -817,293 +1086,394 @@ async function getTweetVideo(url) {
     $("vidPick").classList.add("hidden");
     const v = vids[i], src = pickVariant(v);
     const name = ((j.tweet.author && j.tweet.author.screen_name) || "x") + "_" + m[1] + (vids.length > 1 ? "_" + (i + 1) : "") + ".mp4";
-    try {
-      const blob = await fetchWithProgress(src, "Downloading");
-      loadBlob(blob, name, true);
-      linkBar(1); linkSay("Loaded " + name + " (" + fmtMB(blob.size) + ").");
-    } catch (e) { linkSay("Download failed: " + (e.message || e), true); }
+    try { downloaded(await fetchWithProgress(src, "Downloading"), name); }
+    catch (e) { linkSay("Download failed: " + (e.message || e), true); }
   };
   if (vids.length === 1) return go(0);
   const box = $("vidPick"); box.textContent = ""; box.classList.remove("hidden");
   linkSay("This post has " + vids.length + " videos. Pick one:");
-  vids.forEach((v, i) => { const b = document.createElement("button"); b.textContent = "Video " + (i + 1) + (v.duration ? " · " + Math.round(v.duration) + " s" : ""); b.onclick = () => go(i); box.append(b); });
+  vids.forEach((v, i) => box.append(el("button", { type: "button", onclick: () => go(i) }, "Video " + (i + 1) + (v.duration ? " · " + Math.round(v.duration) + " s" : ""))));
 }
-
-$("saveVid").onclick = () => { if (lastVideo) saveBlob(lastVideo.blob, lastVideo.name, $("vidHint")); };
-$("makeGif").onclick = () => {
-  const [a, b] = trimVals();
-  $("vidHint").classList.add("hidden");
-  if (vid.duration > 20 && a < 0.05 && b > vid.duration - 0.1) {
-    $("tEnd").value = "10.00"; updateStats();
-    const h = $("vidHint"); h.textContent = "The GIF uses the first 10 s. Change Start and End to pick another part."; h.classList.remove("hidden");
-  }
-  showGif(true); $("gifCol").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); };
 $("linkIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("linkGo").click(); });
-
-function shQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
-async function findTool(name) {
-  const r = await desk.childProcess.exec('PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"; command -v ' + name);
-  return r.code === 0 ? r.stdout.trim().split("\n")[0] : "";
-}
+async function findTool(name) { const r = await desk.childProcess.exec('PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"; command -v ' + name); return r.code === 0 ? r.stdout.trim().split("\n")[0] : ""; }
 let dlProc = null;
 $("linkGo").onclick = async () => {
   const url = $("linkIn").value.trim();
   if (!/^https?:\/\/\S+$/i.test(url)) { linkSay("Paste a full link that starts with https://", true); return; }
-  if (linkMode !== "desktop") {
-    $("linkGo").disabled = true;
-    try { await getTweetVideo(url); } finally { $("linkGo").disabled = false; }
-    return;
-  }
-  const txt = $("dlText"), bar = $("dlProg").querySelector("i");
-  const say = linkSay;
+  if (linkMode !== "desktop") { $("linkGo").disabled = true; try { await getTweetVideo(url); } finally { $("linkGo").disabled = false; } return; }
   const wait = rateOk();
-  if (wait) { say("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
+  if (wait) { linkSay("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
   if (dlProc) { dlProc.kill().catch(() => {}); dlProc = null; }
   try {
     const st = await desk.permissions.request(["full-access"]);
-    if (st["full-access"] !== "granted") { say("The app needs full access to run yt-dlp. Allow it in the app's permissions.", true); return; }
+    if (st["full-access"] !== "granted") { linkSay("The app needs full access to run yt-dlp. Allow it in the app's permissions.", true); return; }
     const ytdlp = await findTool("yt-dlp");
-    if (!ytdlp) { say("yt-dlp isn't installed. Install it (for example: pip install --user yt-dlp), then try again.", true); return; }
-    const dir = $("keepVid").checked ? (await desk.os.homedir()) + "/Downloads/Clipforge" : (await desk.os.tmpdir()) + "/clipforge";
+    if (!ytdlp) { linkSay("yt-dlp isn't installed. Install it (for example: pip install --user yt-dlp), then try again.", true); return; }
+    const dir = $("keepVid").checked ? (await desk.os.homedir()) + "/Downloads/chudkev" : (await desk.os.tmpdir()) + "/chudkev";
     await desk.fs.mkdir(dir, { recursive: true });
-    bar.style.width = "0%"; say("Starting download…");
-    $("linkGo").disabled = true;
+    linkBar(0); linkSay("Starting download…"); $("linkGo").disabled = true;
     const args = ["-f", "bv*[vcodec^=avc1][height<=1080]+ba[acodec^=mp4a]/b[ext=mp4][height<=1080]/bv*[height<=1080]+ba/b", "--merge-output-format", "mp4",
       "--playlist-items", "1", "--no-simulate", "--print", "after_move:filepath", "--newline", "--progress",
       "--progress-template", "download:PROG %(progress._percent_str)s %(progress._speed_str)s", "-o", dir + "/%(title).70B [%(id)s].%(ext)s", url];
     const path = await new Promise((res, rej) => {
-      let outBuf = "", errTail = "", final = "";
+      let errTail = "", final = "";
       const p = desk.childProcess.spawn(ytdlp, args); dlProc = p;
       const handle = (chunk) => {
         for (const line of chunk.split(/\r?\n/)) {
-          const m = line.match(/PROG\s+([\d.]+)%\s*(\S*)/);
-          if (m) { bar.style.width = m[1] + "%"; say("Downloading " + m[1] + "%" + (m[2] && m[2] !== "N/A" ? " · " + m[2] : "")); }
+          const mm = line.match(/PROG\s+([\d.]+)%\s*(\S*)/);
+          if (mm) { linkBar(+mm[1] / 100); linkSay("Downloading " + mm[1] + "%" + (mm[2] && mm[2] !== "N/A" ? " · " + mm[2] : "")); }
           else if (line.trim().startsWith("/")) final = line.trim();
           else if (line.trim()) errTail = line.trim();
         }
       };
-      p.stdout.on("data", (c) => { outBuf += c; handle(c); });
-      p.stderr.on("data", (c) => handle(c));
+      p.stdout.on("data", handle); p.stderr.on("data", handle);
       p.on("error", rej);
       p.on("exit", (code) => { dlProc = null; code === 0 && final ? res(final) : rej(new Error(errTail.replace(/^ERROR:\s*/, "") || "yt-dlp exited with code " + code)); });
     });
-    say("Loading into the editor…");
-    const bytes = await desk.fs.readFile(path);
-    const name = path.split("/").pop();
-    loadBlob(new Blob([bytes], { type: "video/mp4" }), name, true);
-    bar.style.width = "100%";
-    say($("keepVid").checked ? "Saved to Downloads/Clipforge/" + name : "Loaded " + name);
-  } catch (e) {
-    say("Download failed: " + (e && e.message || e), true);
-  } finally { $("linkGo").disabled = false; }
+    linkSay("Opening…");
+    downloaded(new Blob([await desk.fs.readFile(path)], { type: "video/mp4" }), path.split("/").pop());
+  } catch (e) { linkSay("Download failed: " + (e && e.message || e), true); }
+  finally { $("linkGo").disabled = false; }
 };
 
-/* ---------- Discord export: H.264 + AAC MP4 under 10 MB, encoded on the device ---------- */
-const DC = { result: null, busy: false };
-const DC_LIMIT = 9.6e6;            // bytes; Discord's free limit is 10 MB, keep a safety margin
-const DC_LIBS = ["https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js", "https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"];
-let dcLibs = null;
-function loadScript(src) { return new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = () => rej(new Error("couldn't load the video tools, check your connection")); document.head.append(el); }); }
-function loadDcLibs() { return dcLibs || (dcLibs = Promise.all(DC_LIBS.map(loadScript)).catch((e) => { dcLibs = null; throw e; })); }
-const dcSay = (t, f, bad) => { $("dcProg").classList.remove("hidden"); const x = $("dcText"); x.textContent = t; x.style.color = bad ? "var(--bad)" : ""; if (f != null) $("dcProg").querySelector("i").style.width = Math.round(f * 100) + "%"; };
-const tick = () => new Promise((r) => setTimeout(r, 0));
+/* ================= COMPRESS: H.264 + AAC MP4 that plays everywhere ================= */
+const CS = { sizeMB: 10, fps: 24, minShort: 0, audio: true };
+const BPP = 0.085;          // bits per pixel per frame where H.264 still looks clean on real footage
+const LADDER = [1080, 900, 720, 640, 540, 480, 432, 360, 300, 240, 180, 144];
+const MAX_LONG = 1920, MAX_PIX = 2088960; // stay inside H.264 level 4.2, which every phone decodes in hardware
 
-async function demux(blob) {
-  const buf = await blob.arrayBuffer(); buf.fileStart = 0;
-  const file = MP4Box.createFile(); const d = { file, v: null, a: null, vs: [], as: [] };
-  let err = null;
-  file.onError = (e) => { err = e; };
-  file.onReady = (info) => {
-    d.v = info.videoTracks[0] || null; d.a = info.audioTracks[0] || null;
-    if (d.v) file.setExtractionOptions(d.v.id, "v", { nbSamples: 1e9 });
-    if (d.a) file.setExtractionOptions(d.a.id, "a", { nbSamples: 1e9 });
-    file.start();
-  };
-  file.onSamples = (id, user, samples) => { const t = user === "v" ? d.vs : d.as; for (const x of samples) t.push(x); };
-  file.appendBuffer(buf); file.flush();
-  for (let i = 0; i < 50 && d.v && d.vs.length < d.v.nb_samples; i++) await tick();
-  if (err || !d.v) throw new Error("this file isn't a readable MP4");
-  return d;
+let MBP = null;
+function mediabunny() {
+  return MBP || (MBP = import("mediabunny").catch((e) => { MBP = null; throw new Error("couldn't load the video tools. Check your connection and try again"); }));
 }
-function boxDesc(file, id) {
-  for (const e of file.getTrackById(id).mdia.minf.stbl.stsd.entries) {
-    const b = e.avcC || e.hvcC;
-    if (b) { const ds = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); b.write(ds); return new Uint8Array(ds.buffer, 8); }
+let aacReady = null;
+async function ensureAac(m) {
+  if (await m.canEncodeAudio("aac")) return;
+  aacReady = aacReady || import("./lib/mediabunny-aac-encoder.min.mjs").then((x) => x.registerAacEncoder()).catch((e) => { aacReady = null; throw e; });
+  await aacReady;
+}
+async function probe(f) {
+  if (f.probe) return f.probe;
+  const m = await mediabunny();
+  const input = new m.Input({ source: new m.BlobSource(f.blob), formats: m.ALL_FORMATS });
+  try {
+    const vt = await input.getPrimaryVideoTrack();
+    if (!vt) throw new Error("there's no video track in this file");
+    const at = await input.getPrimaryAudioTrack();
+    const st = await vt.computePacketStats(150);
+    const p = { w: vt.displayWidth, h: vt.displayHeight, fps: Math.min(120, st.averagePacketRate || 30), vcodec: vt.codec, acodec: at ? at.codec : null, ach: at ? at.numberOfChannels : 0, dur: await input.computeDuration(), format: (await input.getFormat()).name, canDecode: await vt.canDecode(), audioDecode: at ? await at.canDecode() : false };
+    f.probe = p; return p;
+  } finally { try { input.dispose(); } catch (_) {} }
+}
+
+/* pick the output: the largest standard size that the bitrate can fill cleanly */
+function planCompress(p, o, vbrOverride, dims) {
+  const dur = Math.max(0.1, o.dur), limit = o.sizeMB * 1e6;
+  const fps = Math.round(Math.min(o.fps || 60, p.fps || 30) * 1000) / 1000;
+  const total = (limit * 0.965 - 20000) * 8 / dur;
+  let ab = 0;
+  if (o.audio && p.acodec && p.audioDecode) {
+    ab = total >= 3e6 ? 160000 : total >= 1.2e6 ? 128000 : total >= 600000 ? 96000 : 64000;
+    if (p.ach === 1) ab = Math.min(ab, 96000);
+    ab = Math.max(32000, Math.min(ab, Math.floor(total * 0.18 / 8000) * 8000));
   }
-  return undefined;
-}
-function aacDesc(file, id) { try { return file.getTrackById(id).mdia.minf.stbl.stsd.entries[0].esds.esd.descs[0].descs[0].data; } catch (_) { return undefined; } }
-
-async function pickAvc(w, h, fps, bitrate) {
-  for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
-    const cfg = { codec, width: w, height: h, bitrate: Math.round(bitrate), framerate: fps, bitrateMode: "variable", latencyMode: "quality", avc: { format: "avc" } };
-    try { const r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return cfg; } catch (_) {}
+  let vbr = vbrOverride || total - ab;
+  const sShort = Math.min(p.w, p.h), sLong = Math.max(p.w, p.h), aspect = sLong / sShort;
+  const capShort = Math.max(2, Math.min(sShort, Math.floor(MAX_LONG / aspect), Math.floor(Math.sqrt(MAX_PIX / aspect))));
+  const pix = (s) => s * s * aspect;
+  let s;
+  if (dims) s = dims;
+  else {
+    const cands = [capShort, ...LADDER.filter((x) => x < capShort)];
+    s = cands.find((x) => vbr / (pix(x) * fps) >= BPP) || cands[cands.length - 1];
+    if (o.minShort) s = Math.max(s, Math.min(o.minShort, capShort));
   }
-  return null;
+  const ev = (x) => Math.max(2, Math.round(x / 2) * 2);
+  const short = ev(s), long = ev(s * aspect);
+  const w = p.w >= p.h ? long : short, h = p.w >= p.h ? short : long;
+  const vmax = Math.min(25e6, w * h * fps * 0.25);   // past this H.264 looks the same, so don't waste the space
+  const capped = vbr > vmax; if (capped) vbr = vmax;
+  const bpp = vbr / (w * h * fps);
+  return { w, h, short: s, fps, vbr: Math.round(vbr), ab, bpp, capped, dur, limit, est: Math.round((vbr + ab) * dur / 8 + 20000), tooLow: vbr < 90000 };
 }
-// largest size (even numbers, no upscaling) that keeps enough bits per pixel to look clean
-function pickSize(srcW, srcH, fps, vbr) {
-  const maxPix = vbr / (fps * 0.075);
-  let sc = Math.min(1, Math.sqrt(maxPix / (srcW * srcH)), 1920 / Math.max(srcW, srcH));
-  if (Math.min(srcW, srcH) * sc < 240) sc = Math.min(1, 240 / Math.min(srcW, srcH));
-  return [Math.max(2, Math.round(srcW * sc / 2) * 2), Math.max(2, Math.round(srcH * sc / 2) * 2)];
+function LOOKS(bpp, short) {
+  if (short < 240) return ["tiny picture: trim it or allow a bigger file", "bad"];
+  if (bpp < 0.035) return ["rough: trim it or allow a bigger file", "bad"];
+  if (short < 360) return ["small picture, but clean", "warn"];
+  return bpp >= 0.1 ? ["great", "ok"] : bpp >= 0.06 ? ["good", "ok"] : ["okay, some blur in motion", "warn"];
 }
-
-async function audioPlan(d, a, b, budget) {
-  if (!d.a || !d.as.length || !/^mp4a/.test(d.a.codec)) return null;
-  const ats = d.a.timescale, sel = d.as.filter((x) => x.cts / ats >= a - 0.001 && x.cts / ats < b);
-  if (!sel.length) return null;
-  const sr = d.a.audio.sample_rate, ch = d.a.audio.channel_count, desc = aacDesc(d.file, d.a.id);
-  const pass = sel.map((x) => ({ data: x.data, ts: Math.round((x.cts / ats - a) * 1e6), dur: Math.round(x.duration / ats * 1e6) }));
-  let bytes = sel.reduce((n, x) => n + x.size, 0);
-  const plan = { chunks: pass, bytes, cfg: { codec: d.a.codec, sampleRate: sr, numberOfChannels: ch, description: desc }, sr, ch };
-  if (bytes <= budget * 0.22 || !("AudioEncoder" in window) || !("AudioDecoder" in window)) return plan;
-  // audio would eat too much of 10 MB: re-encode it at a lower bitrate
-  const dur = b - a, br = Math.max(32000, Math.min(96000, Math.floor(budget * 0.15 * 8 / dur / 8000) * 8000));
-  const ecfg = { codec: "mp4a.40.2", sampleRate: sr, numberOfChannels: ch, bitrate: br };
-  try { if (!(await AudioEncoder.isConfigSupported(ecfg)).supported) return plan; } catch (_) { return plan; }
-  const out = []; let meta = null, err = null;
-  const enc = new AudioEncoder({ output: (c, m) => { const u = new Uint8Array(c.byteLength); c.copyTo(u); out.push({ data: u, ts: c.timestamp, dur: c.duration }); if (m && m.decoderConfig && !meta) meta = m.decoderConfig; }, error: (e) => { err = e; } });
-  enc.configure(ecfg);
-  const dec = new AudioDecoder({ output: (ad) => { enc.encode(ad); ad.close(); }, error: (e) => { err = e; } });
-  dec.configure({ codec: d.a.codec, sampleRate: sr, numberOfChannels: ch, description: desc });
-  for (const c of pass) { dec.decode(new EncodedAudioChunk({ type: "key", timestamp: c.ts, duration: c.dur, data: c.data })); if (dec.decodeQueueSize > 50) await tick(); }
-  await dec.flush(); await enc.flush(); dec.close(); enc.close();
-  if (err || !out.length) return plan;
-  bytes = out.reduce((n, x) => n + x.data.length, 0);
-  return { chunks: out, bytes, cfg: Object.assign({ codec: "mp4a.40.2", sampleRate: sr, numberOfChannels: ch }, meta || {}), sr, ch };
+/* the original can be kept untouched when it already fits and is already the right format */
+function fitsAsIs(f, p, pl, a, b) {
+  return a < 0.05 && b > p.dur - 0.1 && f.blob.size <= pl.limit && p.vcodec === "avc" && (!p.acodec || p.acodec === "aac") && CS.audio !== false
+    && /mp4|quicktime|mov/i.test(p.format) && p.fps <= pl.fps + 0.5 && Math.max(p.w, p.h) <= MAX_LONG && !CS.minShort;
 }
 
-async function encodeVideoPass(d, aud, a, b, fps, cfg, srcFps, pass) {
-  const ts = d.v.timescale, srcW = d.v.video.width, srcH = d.v.video.height;
-  const muxer = new Mp4Muxer.Muxer({
-    target: new Mp4Muxer.ArrayBufferTarget(),
-    video: { codec: "avc", width: cfg.width, height: cfg.height, frameRate: Math.round(fps) },
-    audio: aud ? { codec: "aac", sampleRate: aud.sr, numberOfChannels: aud.ch } : undefined,
-    fastStart: "in-memory", firstTimestampBehavior: "offset",
-  });
-  let err = null, kept = 0, nextT = a;
-  const step = 1 / fps, slack = 0.5 / srcFps, keyEvery = Math.max(1, Math.round(fps * 2));
-  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { err = e; } });
-  enc.configure(cfg);
-  const scale = cfg.width !== srcW || cfg.height !== srcH;
-  const cv = scale ? new OffscreenCanvas(cfg.width, cfg.height) : null, cx = cv && cv.getContext("2d");
-  if (cx) { cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high"; }
-  const dec = new VideoDecoder({
-    output: (fr) => {
-      const t = fr.timestamp / 1e6;
-      if (t < a - slack || t >= b || t < nextT - slack) { fr.close(); return; }
-      nextT += step; if (nextT < t) nextT = t + step;
-      const tOut = Math.max(0, Math.round((t - a) * 1e6));
-      let f2;
-      if (cx) { cx.drawImage(fr, 0, 0, cfg.width, cfg.height); f2 = new VideoFrame(cv, { timestamp: tOut }); }
-      else f2 = new VideoFrame(fr, { timestamp: tOut });
-      fr.close();
-      enc.encode(f2, { keyFrame: kept % keyEvery === 0 }); f2.close(); kept++;
-    },
-    error: (e) => { err = e; },
-  });
-  dec.configure({ codec: d.v.codec, codedWidth: srcW, codedHeight: srcH, description: boxDesc(d.file, d.v.id) });
-  const vs = d.vs; let i0 = 0;
-  for (let i = 0; i < vs.length; i++) if (vs[i].is_sync && vs[i].cts / ts <= a + 1e-3) i0 = i;
-  let last = vs.length;
-  for (let i = i0; i < vs.length; i++) if (vs[i].dts / ts > b + 1) { last = i; break; }
-  for (let i = i0; i < last; i++) {
-    if (err) throw err;
-    const x = vs[i];
-    dec.decode(new EncodedVideoChunk({ type: x.is_sync ? "key" : "delta", timestamp: Math.round(x.cts / ts * 1e6), duration: Math.round(x.duration / ts * 1e6), data: x.data }));
-    while (dec.decodeQueueSize > 6 || enc.encodeQueueSize > 6) { await tick(); if (err) throw err; }
-    if ((i & 7) === 0) dcSay((pass > 1 ? "Pass " + pass + ": " : "") + "compressing " + Math.round((i - i0) / (last - i0) * 100) + "%", (i - i0) / (last - i0));
+let cJob = null;
+const compress = makeTool("compress", $("cInput"), $("cEditor"), $("cInfo"), (f) => {
+  $("cResult").classList.add("hidden"); $("cErr").classList.add("hidden");
+  if (f && !f.probe) probe(f).then(() => { if (compress.file === f) updatePlan(); }).catch((e) => { if (compress.file === f) { f.probeErr = e.message; updatePlan(); } });
+  updatePlan();
+}, () => updatePlan());
+sizeChips($("cSize"), [{ v: 10, label: "10 MB", sub: "Discord" }, { v: 25, label: "25 MB" }, { v: 50, label: "50 MB", sub: "Nitro Basic" }, { v: 500, label: "500 MB", sub: "Nitro" }], CS, "sizeMB", () => updatePlan());
+chipGroup($("cFps"), [15, 24, 30, 60].map((v) => ({ v, label: String(v) })).concat([{ v: 0, label: "Source" }]), () => CS.fps, (v) => { CS.fps = v; updatePlan(); });
+chipGroup($("cAudio"), [{ v: true, label: "Keep" }, { v: false, label: "Mute" }], () => CS.audio, (v) => { CS.audio = v; updatePlan(); });
+chipGroup($("cMin"), [{ v: 0, label: "Auto" }, { v: 360, label: "360p" }, { v: 480, label: "480p" }, { v: 720, label: "720p" }, { v: 1080, label: "1080p" }], () => CS.minShort, (v) => { CS.minShort = v; updatePlan(); });
+
+function updatePlan() {
+  const box = $("cPlan"), f = compress.file, ed = compress.editor;
+  box.textContent = ""; box.classList.toggle("hidden", !f);
+  const ready = f && ed.ready && f.probe && !cJob;
+  $("cGo").disabled = !ready;
+  if (!f) { box.append(el("div", { class: "hint", text: "Pick a video to see what it will come out as." })); return; }
+  if ((compress.editor.failed && !(f.probe && f.probe.canDecode)) || (f.probe && !f.probe.canDecode)) {
+    const c = f.probe && f.probe.vcodec ? f.probe.vcodec.toUpperCase() : "";
+    box.append(el("div", { class: "hint", style: "color:var(--bad)", text: "This browser can't play " + (c ? c + " video" : "this video") + (c === "HEVC" ? ". HEVC (H.265) only works where the device has a hardware decoder: try Safari, Edge, or Chrome on a newer GPU." : ". Try another browser.") }));
+    return;
   }
-  await dec.flush(); await enc.flush(); dec.close(); enc.close();
-  if (err) throw err;
-  if (aud) aud.chunks.forEach((c, i) => muxer.addAudioChunkRaw(c.data, "key", c.ts, c.dur, i === 0 ? { decoderConfig: aud.cfg } : undefined));
-  muxer.finalize();
-  return new Blob([muxer.target.buffer], { type: "video/mp4" });
+  if (f.probeErr) { box.append(el("div", { class: "hint", style: "color:var(--bad)", text: "Can't read this file: " + f.probeErr })); return; }
+  if (!f.probe || !ed.ready) { box.append(el("div", { class: "hint", text: "Reading the video…" })); return; }
+  const p = f.probe, [a, b] = ed.range;
+  if (!p.canDecode) { box.append(el("div", { class: "hint", style: "color:var(--bad)", text: "This browser can't decode " + (p.vcodec || "this codec").toUpperCase() + " video. Try Chrome, Edge or Safari, or a newer version of this browser." })); $("cGo").disabled = true; return; }
+  const pl = planCompress(p, Object.assign({}, CS, { dur: b - a }));
+  if (pl.tooLow) {
+    const maxS = Math.floor((CS.sizeMB * 1e6 * 0.96) * 8 / (90000 + (CS.audio && p.acodec ? 40000 : 0)));
+    box.append(el("div", { class: "hint", style: "color:var(--bad)", text: "Too long for " + CS.sizeMB + " MB. Trim it to about " + fmtT(maxS).replace(/\.\d$/, "") + " or less, mute it, or pick a bigger size." }));
+    $("cGo").disabled = true; return;
+  }
+  if (fitsAsIs(f, p, pl, a, b)) {
+    box.append(el("div", { class: "big", text: "Already fits: " + fmtMB(f.blob.size) }));
+    box.append(el("div", { class: "hint", text: "It's already an MP4 that plays everywhere, so you get the original back untouched. Lower the frame rate or set a minimum resolution to re-encode it anyway." }));
+    return;
+  }
+  const look = LOOKS(pl.bpp, Math.min(pl.w, pl.h));
+  box.append(el("div", { class: "big" }, pl.w + "×" + pl.h, el("span", { text: " · " }), (Math.round(pl.fps * 10) / 10) + " fps", el("span", { text: " · " }), fmtRate(pl.vbr), pl.ab ? el("span", { text: " + " + Math.round(pl.ab / 1000) + " kb/s sound" }) : el("span", { text: " · no sound" })));
+  const st = el("div", { class: "stats" });
+  st.append(el("span", null, "about ", el("b", { text: fmtMB(Math.min(pl.est, pl.limit)) })), el("span", null, "quality ", el("span", { class: "pill " + look[1], text: look[0] })));
+  box.append(st);
+  const notes = [];
+  if (CS.fps && CS.fps > p.fps + 0.5) notes.push("The source is " + Math.round(p.fps) + " fps, so it stays at " + Math.round(p.fps) + ".");
+  if (pl.capped) notes.push("There's room to spare, so it'll come out smaller than " + CS.sizeMB + " MB with no visible loss.");
+  if (Math.min(p.w, p.h) > pl.short && Math.min(p.w, p.h) > 1080 && pl.short >= Math.min(1080, Math.floor(MAX_LONG / (Math.max(p.w, p.h) / Math.min(p.w, p.h))))) notes.push("Capped at 1080p-class size so every phone plays it smoothly.");
+  if (p.acodec && !p.audioDecode && CS.audio) notes.push("This browser can't read the sound in this file, so it will be silent.");
+  if (notes.length) box.append(el("div", { class: "hint", text: notes.join(" ") }));
 }
 
-async function discordExport() {
-  const src = lastVideo; if (!src) return;
-  const [a, b] = trimVals(), whole = a < 0.05 && b > vid.duration - 0.1;
-  const name = src.name.replace(/\.[^.]+$/, "") + "_discord.mp4";
-  if (whole && src.blob.size <= DC_LIMIT) return { blob: src.blob, name, note: "Already under 10 MB, so it's the original, untouched." };
-  if (!("VideoEncoder" in window && "VideoDecoder" in window && "OffscreenCanvas" in window)) throw new Error("this browser can't encode video. Update it (Safari 16.4+, Chrome, Edge, Firefox 130+)");
-  dcSay("Loading video tools…", 0);
-  await loadDcLibs();
-  dcSay("Reading the video…", 0);
-  const d = await demux(src.blob);
-  const ts = d.v.timescale, n = d.vs.length;
-  const spanS = (d.vs.reduce((m, x) => Math.max(m, x.cts), 0) - d.vs.reduce((m, x) => Math.min(m, x.cts), Infinity)) / ts;
-  const srcFps = n > 1 && spanS > 0 ? (n - 1) / spanS : 30;
-  const fps = Math.min(24, Math.round(srcFps * 100) / 100), dur = b - a;
-  const aud = await audioPlan(d, a, b, DC_LIMIT);
-  const aBytes = aud ? aud.bytes : 0;
-  let vbr = (DC_LIMIT * 0.97 - aBytes - 40000) * 8 / dur;
-  if (vbr < 150000) throw new Error("too long to look decent in 10 MB. Trim it to about " + Math.floor((DC_LIMIT * 0.9 - aBytes / dur * 30) * 8 / 400000) + " s or less");
-  vbr = Math.min(vbr, 8e6);
-  let best = null, tooBig = null;
-  for (let pass = 1; pass <= 4; pass++) {
-    const [w, h] = pickSize(d.v.video.width, d.v.video.height, fps, vbr);
-    const cfg = await pickAvc(w, h, fps, vbr);
-    if (!cfg) throw new Error("this device can't encode H.264 video");
-    const out = await encodeVideoPass(d, aud, a, b, fps, cfg, srcFps, pass);
-    const info = { w, h, fps, kbps: Math.round(vbr / 1000) };
-    if (out.size <= DC_LIMIT) {
-      if (!best || out.size > best.blob.size) best = { blob: out, info };
-      if (out.size > DC_LIMIT * 0.9 || vbr >= 8e6) break;           // close enough to the limit: done
-      vbr = Math.min(8e6, vbr * Math.min(1.6, (DC_LIMIT * 0.95 - aBytes) / Math.max(1, out.size - aBytes)));   // undershot: spend more
-      if (tooBig && vbr >= tooBig) break;
+async function encodeOnce(m, f, a, b, pl, p, onProg, job) {
+  const input = new m.Input({ source: new m.BlobSource(f.blob), formats: m.ALL_FORMATS });
+  const output = new m.Output({ format: new m.Mp4OutputFormat({ fastStart: "in-memory" }), target: new m.BufferTarget() });
+  try {
+    const conv = await m.Conversion.init({
+      input, output, tracks: "primary", showWarnings: false,
+      trim: { start: a, end: b },
+      video: { codec: "avc", width: pl.w, height: pl.h, fit: "fill", frameRate: pl.fps, bitrate: pl.vbr, keyFrameInterval: 4, forceTranscode: true, allowTransformationMetadata: false },
+      audio: pl.ab ? { codec: "aac", bitrate: pl.ab, numberOfChannels: Math.min(2, p.ach || 2), forceTranscode: true } : { discard: true },
+    });
+    if (!conv.isValid) {
+      const why = conv.discardedTracks.map((d) => d.track.type + ": " + d.reason.replace(/_/g, " ")).join(", ");
+      throw new Error("this browser can't convert it (" + why + ")");
+    }
+    job.conv = conv;
+    conv.onProgress = (x) => onProg(x);
+    await conv.execute();
+    job.conv = null;
+    return new Blob([output.target.buffer], { type: "video/mp4" });
+  } finally { try { input.dispose(); } catch (_) {} }
+}
+
+async function runCompress(f, a, b, job) {
+  const m = await mediabunny();
+  const p = await probe(f);
+  const opts = Object.assign({}, CS, { dur: b - a });
+  let pl = planCompress(p, opts);
+  if (fitsAsIs(f, p, pl, a, b)) return { blob: f.blob, same: true, pl };
+  if (pl.ab) await ensureAac(m);
+  if (!(await m.canEncodeVideo("avc", { width: pl.w, height: pl.h, bitrate: pl.vbr }))) throw new Error("this device can't encode H.264 video");
+  const aBytes = pl.ab * pl.dur / 8;
+  let best = null, over = null, dims = pl.short;
+  for (let pass = 1; pass <= 3; pass++) {
+    const blob = await encodeOnce(m, f, a, b, pl, p, (x) => cProg((pass > 1 ? "Pass " + pass + ": compressing " : "Compressing ") + Math.round(x * 100) + "%", x), job);
+    if (job.cancelled) throw new Error("cancelled");
+    const size = blob.size;
+    if (size <= pl.limit) {
+      if (!best || size > best.blob.size) best = { blob, pl };
+      if (size >= pl.limit * 0.88 || pl.capped) break;
+      let nv = pl.vbr * Math.min(1.45, (pl.limit * 0.95 - aBytes) / Math.max(1, size - aBytes));
+      if (over && nv >= over) nv = (pl.vbr + over) / 2;
+      if (nv < pl.vbr * 1.06) break;
+      pl = planCompress(p, opts, nv, dims);
     } else {
-      tooBig = vbr;
-      vbr = vbr * (DC_LIMIT * 0.93 - aBytes) / Math.max(1, out.size - aBytes);
-      if (best && vbr <= best.info.kbps * 1000) break;
+      over = pl.vbr;
+      const nv = pl.vbr * (pl.limit * 0.93 - aBytes) / Math.max(1, size - aBytes);
+      if (best && nv <= best.pl.vbr) break;
+      pl = planCompress(p, opts, nv, size > pl.limit * 1.3 ? null : dims);  // way over: let it drop a size step
+      dims = pl.short;
     }
   }
-  if (!best) throw new Error("couldn't get it under 10 MB. Trim it shorter and try again");
-  const i = best.info;
-  return { blob: best.blob, name, note: i.w + "×" + i.h + " · " + Math.round(i.fps * 10) / 10 + " fps · H.264 + AAC MP4. Plays on iPhone, Android, Discord and the web." };
+  if (!best) throw new Error("couldn't get it under " + CS.sizeMB + " MB. Trim it shorter or pick a bigger size");
+  return best;
+}
+function cProg(t, x) { $("cProg").classList.remove("hidden"); $("cProgText").textContent = t; if (x != null) $("cProg").querySelector("i").style.width = Math.round(x * 100) + "%"; }
+$("cGo").onclick = async () => {
+  const f = compress.file; if (!f || cJob) return;
+  const [a, b] = compress.editor.range; compress.editor.pause();
+  const job = cJob = { cancelled: false, conv: null };
+  $("cErr").classList.add("hidden"); $("cGo").disabled = true; $("cResult").classList.add("hidden");
+  cProg("Loading video tools…", 0);
+  const t0 = performance.now();
+  try {
+    const r = await runCompress(f, a, b, job);
+    const out = r.same ? f : addFile(r.blob, baseName(f.name) + "_" + (CS.sizeMB % 1 ? CS.sizeMB.toFixed(1) : CS.sizeMB) + "MB.mp4", "compress");
+    showCompressResult(out, r, (performance.now() - t0) / 1000);
+  } catch (e) {
+    if (!job.cancelled) { $("cErr").textContent = "Couldn't compress it: " + (e && e.message || e); $("cErr").classList.remove("hidden"); }
+  } finally {
+    cJob = null; $("cProg").classList.add("hidden"); updatePlan();
+  }
+};
+$("cCancel").onclick = async () => { if (!cJob) return; cJob.cancelled = true; const c = cJob.conv; if (c) try { await c.cancel(); } catch (_) {} };
+function showCompressResult(out, r, secs) {
+  $("cResult").classList.remove("hidden");
+  const v = $("cOut"); v.src = out.url;
+  const pl = r.pl, st = $("cStats"); st.textContent = "";
+  const items = r.same ? [["size", fmtMB(out.blob.size)]] : [["size", fmtMB(out.blob.size)], ["video", pl.w + "×" + pl.h], ["fps", Math.round(pl.fps * 10) / 10], ["average", fmtRate(out.blob.size * 8 / pl.dur)], ["took", Math.round(secs) + " s"]];
+  for (const [k, val] of items) st.append(el("span", null, k + " ", el("b", { text: String(val) })));
+  const pill = $("cPill"); pill.textContent = "";
+  pill.append(el("span", { class: "pill ok", text: "fits " + CS.sizeMB + " MB" }));
+  $("cNote").textContent = r.same ? "The original already fits and plays everywhere, so it's unchanged. Nothing was lost." : "H.264 + AAC in MP4. Plays in Discord, on iPhone, Android and every browser.";
+  resultActions($("cActions"), out);
+  if (!reduceMotion) $("cResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-$("discordBtn").onclick = async () => {
-  const key = trimVals().join(",");
-  if (DC.result && DC.result.key === key) { saveBlob(DC.result.blob, DC.result.name, $("vidHint")); return; }
-  DC.result = null;
-  if (DC.busy || !lastVideo) return;
-  DC.busy = true; $("discordBtn").disabled = true; $("vidHint").classList.add("hidden");
-  try {
-    const r = await discordExport();
-    if (!r) return;
-    r.key = key; DC.result = r;
-    dcSay(r.note, 1);
-    $("discordBtn").textContent = "Save Discord video (" + fmtMB(r.blob.size) + ")";
-  } catch (e) {
-    dcSay("Couldn't make the Discord version: " + (e && e.message || e), 0, true);
-  } finally { DC.busy = false; $("discordBtn").disabled = false; }
-};
-function dcStale() { if (DC.result && !DC.busy && DC.result.key !== trimVals().join(",")) { $("discordBtn").textContent = "Save under 10 MB for Discord"; $("dcProg").classList.add("hidden"); } }
+/* ================= GIF ================= */
+const S = { fps: 24, width: 0, sizeMB: 10, quality: "balanced", dither: "ordered", cap: null };
+let worker = null, cancelled = false, gBusy = false;
+function newWorker() { if (worker) worker.terminate(); worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }))); S.cap = null; }
+newWorker();
+const gif = makeTool("gif", $("gInput"), $("gEditor"), $("gInfo"), () => { $("gResult").classList.add("hidden"); $("gErr").classList.add("hidden"); S.cap = null; gifStats(); }, () => gifStats());
+sizeChips($("gSize"), [{ v: 4, label: "4 MB" }, { v: 10, label: "10 MB", sub: "Discord" }, { v: 25, label: "25 MB" }, { v: 0, label: "No limit" }], S, "sizeMB", () => gifStats());
+chipGroup($("gFps"), [10, 15, 20, 24, 30, 50].map((v) => ({ v, label: String(v) })), () => S.fps, (v) => { S.fps = v; gifStats(); });
+chipGroup($("gW"), [320, 480, 640, 800].map((v) => ({ v, label: String(v) })).concat([{ v: 0, label: "Source" }]), () => S.width, (v) => { S.width = v; gifStats(); });
+const QH = { smooth: "Most detail and colour accuracy. Bigger files.", balanced: "Skips tiny frame-to-frame noise and compresses harder. Looks almost the same as Smooth, about 20–30% smaller.", compact: "Smallest files. Fine detail gets slightly streaky." };
+chipGroup($("gQ"), ["smooth", "balanced", "compact"].map((v) => ({ v, label: v[0].toUpperCase() + v.slice(1) })), () => S.quality, (v) => { S.quality = v; $("gQHint").textContent = QH[v]; });
+$("gQHint").textContent = QH[S.quality];
+chipGroup($("gD"), [{ v: "ordered", label: "Pattern" }, { v: "diffusion", label: "Diffusion" }, { v: "none", label: "None" }], () => S.dither, (v) => { S.dither = v; });
 
-/* ---------- capabilities ---------- */
+function gifStats() {
+  const ed = gif.editor, st = $("gEst"); st.textContent = "";
+  $("gGo").disabled = !(gif.file && ed.ready) || gBusy;
+  const lw = $("gLong"); lw.classList.add("hidden"); lw.textContent = "";
+  if (gif.file && ed.failed) { st.append(el("span", { style: "color:var(--bad)", text: "This browser can't play this video, so it can't make a GIF from it. HEVC (H.265) needs a hardware decoder: try Safari, Edge, or Chrome on a newer GPU." })); return; }
+  if (!gif.file || !ed.ready) return;
+  const [a, b] = ed.range, v = ed.video, len = b - a;
+  const w = S.width ? Math.min(S.width, v.videoWidth) : v.videoWidth, h = Math.round(v.videoHeight * w / v.videoWidth);
+  for (const [k, val] of [["length", fmtT(len)], ["frames", Math.max(1, Math.floor(len * Math.min(S.fps, 50) + 1e-6))], ["up to", w + "×" + h]]) st.append(el("span", null, k + " ", el("b", { text: String(val) })));
+  if (len > 20) {
+    lw.append(document.createTextNode("That's " + Math.round(len) + " s. GIFs this long come out huge or blurry; 3–15 s works best. "));
+    lw.append(el("button", { type: "button", class: "small", onclick: () => ed.set(a, Math.min(b, a + 10)) }, "Use 10 s from the start"));
+    lw.classList.remove("hidden");
+  }
+}
+function seek(vid, t) {
+  return new Promise((res) => {
+    if (Math.abs(vid.currentTime - t) < 0.0005) return res();
+    let done = false;
+    const fin = () => { if (done) return; done = true; vid.removeEventListener("seeked", fin); clearTimeout(to); res(); };
+    const to = setTimeout(fin, 5000);
+    vid.addEventListener("seeked", fin);
+    vid.currentTime = t;
+  });
+}
+async function capture(vid, key, a, b, fps, wantW) {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  let w = Math.min(wantW || vw, vw), h = Math.max(1, Math.round(vh * w / vw));
+  const n = Math.max(1, Math.floor((b - a) * fps + 1e-6));
+  const capBytes = isPhone ? 220e6 : 450e6;
+  let shrunk = false;
+  if (n * w * h * 4 > capBytes) { const k = Math.sqrt(capBytes / (n * w * h * 4)); w = Math.max(64, Math.floor(w * k)); h = Math.max(1, Math.round(vh * w / vw)); shrunk = true; }
+  key += "|" + a + "|" + b;
+  if (S.cap && S.cap.key === key && S.cap.fps >= fps && S.cap.w >= w) return { reused: true, shrunk: S.cap.shrunk };
+  newWorker();
+  worker.postMessage({ type: "reset", w, h, fps });
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  vid.pause();
+  for (let i = 0; i < n; i++) {
+    if (cancelled) throw new Error("cancelled");
+    await seek(vid, Math.min(vid.duration - 0.001, a + i / fps + 0.0005));
+    ctx.drawImage(vid, 0, 0, w, h);
+    const buf = ctx.getImageData(0, 0, w, h).data.buffer;
+    worker.postMessage({ type: "frame", buf }, [buf]);
+    if ((i & 1) === 0) gProg("Reading frames " + (i + 1) + " / " + n, (i + 1) / n * 0.35);
+  }
+  S.cap = { key, fps, w, shrunk };
+  return { reused: false, shrunk };
+}
+function gProg(text, p) { $("gProg").classList.remove("hidden"); $("gProgText").textContent = text; $("gProg").querySelector("i").style.width = Math.round(p * 100) + "%"; }
+$("gCancel").onclick = () => { cancelled = true; newWorker(); };
+$("gGo").onclick = async () => {
+  const f = gif.file, ed = gif.editor; if (!f || !ed.ready || gBusy) return;
+  cancelled = false; gBusy = true; $("gGo").disabled = true; $("gErr").classList.add("hidden");
+  const [a, b] = ed.range, fps = Math.min(S.fps, 50);
+  try {
+    const capR = await capture(ed.video, "f" + f.id, a, b, fps, S.width);
+    gProg("Encoding…", 0.38);
+    const target = S.sizeMB ? Math.floor(S.sizeMB * 1e6 * 0.98) : 0;
+    const result = await new Promise((res, rej) => {
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "progress") gProg((m.attempt > 1 ? "Fitting to " + S.sizeMB + " MB, pass " + m.attempt : "Encoding") + " · " + Math.round(m.p * 100) + "%", 0.38 + 0.62 * m.p);
+        else if (m.type === "done") res(m); else if (m.type === "error") rej(new Error(m.message));
+      };
+      worker.onerror = (e) => rej(new Error(e.message || "the encoder crashed"));
+      const cancelPoll = setInterval(() => { if (cancelled) { clearInterval(cancelPoll); rej(new Error("cancelled")); } }, 200);
+      worker.postMessage({ type: "encode", opts: { width: S.width, fps, target, quality: S.quality, dither: S.dither, loop: $("loopIn").checked } });
+    });
+    showGifResult(f, result, capR);
+  } catch (err) {
+    if (err.message !== "cancelled") { $("gErr").textContent = "Couldn't make the GIF: " + err.message; $("gErr").classList.remove("hidden"); }
+  } finally { gBusy = false; $("gProg").classList.add("hidden"); gifStats(); }
+};
+function showGifResult(src, r, capR) {
+  const inf = r.info;
+  const out = addFile(new Blob([r.gif], { type: "image/gif" }), baseName(src.name) + ".gif", "gif");
+  $("gResult").classList.remove("hidden");
+  $("gImg").src = out.url;
+  const st = $("gStats"); st.textContent = "";
+  for (const [k, v] of [["size", fmtMB(inf.size)], ["dims", inf.w + "×" + inf.h], ["fps", inf.fps], ["frames", inf.frames], ["colours", inf.colors]]) st.append(el("span", null, k + " ", el("b", { text: String(v) })));
+  const pill = $("gPill"); pill.textContent = "";
+  pill.append(el("span", inf.missed ? { class: "pill bad", text: "over " + S.sizeMB + " MB: shorten it" } : S.sizeMB ? { class: "pill ok", text: "fits " + S.sizeMB + " MB" } : { class: "pill", text: fmtMB(inf.size) }));
+  const notes = [];
+  if (inf.attempts > 1 && !inf.missed) notes.push("Scaled down to fit " + S.sizeMB + " MB. For a bigger picture, shorten the clip or lower the frame rate.");
+  if (capR && capR.shrunk) notes.push("Width was capped to keep memory in check on this device. Shorten the clip for full resolution.");
+  $("gNote").textContent = notes.join(" "); $("gNote").classList.toggle("hidden", !notes.length);
+  resultActions($("gActions"), out);
+  if (!reduceMotion) $("gResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/* ================= start ================= */
+renderFiles(); updatePlan(); gifStats();
+showTool(["compress", "gif", "download"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "download", true);
+window.addEventListener("beforeunload", (e) => { if (cJob || gBusy) { e.preventDefault(); e.returnValue = ""; } });
+
+/* Claude desktop app: links through yt-dlp, saving into Downloads */
 function drawIcon() {
   const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
   x.fillStyle = "#0f1013"; x.beginPath(); x.roundRect(8, 8, 240, 240, 52); x.fill();
   x.fillStyle = "#ff6a3d"; x.beginPath(); x.roundRect(40, 64, 176, 128, 22); x.fill();
-  x.fillStyle = "#0f1013"; x.font = "800 72px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("GIF", 128, 132);
+  x.fillStyle = "#0f1013"; x.font = "800 64px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("ck", 128, 132);
   return c.toDataURL("image/png");
 }
 (async () => {
-  if (!window.claude || !window.claude.use) return;
+  if (!inArtifact) return;
   claude.use("downloads").then((d) => { downloads = d; }).catch(() => {});
   try {
     desk = await claude.use("desktop");
-    if (desk && desk.fs && desk.childProcess) {
-      desk.app.dock.setIcon(drawIcon()).catch(() => {});
-      linkMode = "desktop"; linkNote("desktop"); $("linkGo").disabled = false;
-    } else if (desk && desk.install) {
-      const st = await desk.install.state();
-      if (st === "available") linkNote("installable");
-    }
-  } catch (_) { /* stays in web mode */ }
+    if (desk && desk.fs && desk.childProcess) { desk.app.dock.setIcon(drawIcon()).catch(() => {}); linkMode = "desktop"; linkNote("desktop"); $("linkGo").disabled = false; }
+    else if (desk && desk.install && (await desk.install.state()) === "available") linkNote("installable");
+  } catch (_) {}
 })();
+window.__ck = { files, compress, gif, planCompress, probe, CS, S, showTool };
 </script>
 </body>
 </html>
