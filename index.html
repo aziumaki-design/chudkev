@@ -104,6 +104,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 .drop { border: 1.5px dashed #3a3f49; border-radius: 12px; padding: 22px 16px; text-align: center; display: grid; gap: 6px; place-items: center; cursor: pointer; background: var(--ink); transition: border-color .15s, background .15s; }
 .drop:hover { border-color: var(--line2); }
 .drop.over, body.dragging .drop { border-color: var(--accent); background: #1b1310; }
+.fine-only { display: none; }
+@media (hover: hover) and (pointer: fine) { .fine-only { display: inline; } }
 .drop strong { font: 600 15px var(--display); }
 .drop p { margin: 0; color: var(--muted); font-size: 13px; }
 
@@ -203,7 +205,7 @@ dialog .card-in { display: grid; gap: 12px; }
           <div class="note" id="linkNote"></div>
           <label class="drop" for="fileIn" id="drop">
             <strong>Or open a video from this device</strong>
-            <p>Tap to pick, or drop it anywhere on the page. MP4, MOV, WebM, MKV.</p>
+            <p>Tap to pick, or drop it anywhere on the page<span class="fine-only">, or paste it with Ctrl+V</span>. MP4, MOV, WebM, MKV.</p>
           </label>
         </div>
         <div class="card hidden" id="gotCard">
@@ -870,7 +872,35 @@ let dragDepth = 0;
 window.addEventListener("dragenter", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { dragDepth++; document.body.classList.add("dragging"); } });
 window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
 window.addEventListener("dragover", (e) => { e.preventDefault(); });
-window.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) openDeviceFile(f, null); });
+window.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); if (e.dataTransfer) openDeviceFiles(e.dataTransfer.files); });
+
+// Several files at once (drop or paste): all videos go into "Your files", the first one opens.
+function openDeviceFiles(list) {
+  const all = [...(list || [])];
+  if (!all.length) return false;
+  const vids = all.filter((f) => f.type.startsWith("video/") || VIDEO_RE.test(f.name));
+  if (!vids.length) { say(all.length > 1 ? "None of those are videos." : "That isn't a video file."); return true; }
+  for (const f of vids.slice(1)) addFile(f, f.name, "device");
+  openDeviceFile(vids[0], null);
+  if (vids.length < all.length) say("Skipped " + (all.length - vids.length) + " file(s) that aren't videos.");
+  return true;
+}
+
+// Paste: a copied video file opens like a dropped one; a pasted link outside a text box starts a download.
+window.addEventListener("paste", (e) => {
+  const cd = e.clipboardData;
+  if (!cd) return;
+  const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName));
+  if (cd.files && cd.files.length) { e.preventDefault(); openDeviceFiles(cd.files); return; }
+  if (typing) return;
+  const text = (cd.getData("text/plain") || "").trim();
+  if (/^file:\/\//i.test(text) || /^file:\/\//im.test(cd.getData("text/uri-list") || "")) {
+    e.preventDefault(); say("The browser only passed the file's location, not the file. Drag it onto the page or tap to pick it instead."); return;
+  }
+  if (/^https?:\/\/\S+$/i.test(text)) {
+    e.preventDefault(); showTool("download"); $("linkIn").value = text; $("linkGo").click();
+  }
+});
 
 /* ================= tool switching ================= */
 let current = "download";
@@ -999,7 +1029,7 @@ function makeTool(name, inputBox, editorBox, infoEl, onFile, onChange) {
       box.append(g);
       box.append(el("button", { type: "button", class: "small", style: "justify-self:start", onclick: () => pickFromDevice(t) }, "Open another from this device"));
     } else {
-      box.append(el("label", { class: "drop", onclick: (e) => { e.preventDefault(); pickFromDevice(t); } }, el("strong", { text: "Open a video" }), el("p", { text: "Tap to pick or drop it here, or download one in the Download tab first." })));
+      box.append(el("label", { class: "drop", onclick: (e) => { e.preventDefault(); pickFromDevice(t); } }, el("strong", { text: "Open a video" }), el("p", {}, "Tap to pick or drop it here", el("span", { class: "fine-only", text: ", or paste it with Ctrl+V" }), ". Or download one in the Download tab first.")));
     }
     inputBox.append(box);
   };
