@@ -641,7 +641,7 @@ const baseName = (n) => (n.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]+/g, " "
 const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const icon = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = d; return s; };
-const IC = { send: '<path d="M5 12h14M13 6l6 6-6 6"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>', save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M6 13v6h12v-6"/>' };
+const IC = { send: '<path d="M5 12h14M13 6l6 6-6 6"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>', save: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M6 13v6h12v-6"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>' };
 
 let msgTimer = 0;
 function say(text) { const m = $("saveMsg"); m.textContent = text; m.classList.remove("hidden"); clearTimeout(msgTimer); msgTimer = setTimeout(() => m.classList.add("hidden"), 4200); }
@@ -711,6 +711,14 @@ function fileRow(f, opts) {
   if (opts.actions !== false) {
     if (f.kind === "video") act.append(el("button", { type: "button", title: "Send to another tool", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); sendMenu(f, e.currentTarget); } }, icon(IC.send), "Send to"));
     act.append(el("button", { type: "button", class: "ghost", title: "More", "aria-label": "More actions for " + f.name, "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); moreMenu(f, e.currentTarget); } }, icon(IC.more)));
+  }
+  if (opts.actions !== false) {
+    row.draggable = true;
+    row.addEventListener("dragstart", (e) => {
+      const type = f.blob.type || (f.kind === "gif" ? "image/gif" : "video/mp4");
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("DownloadURL", type + ":" + f.name.replace(/:/g, "_") + ":" + f.url);
+    });
   }
   row.act = act;
   return row;
@@ -800,6 +808,7 @@ function sendMenu(f, anchor) {
 }
 function moreMenu(f, anchor) {
   const items = [{ text: "Preview", run: () => openViewer(f) }, { text: "Save to device", run: () => saveFile(f) }];
+  if (canCopyFiles) items.push({ text: "Copy file", run: () => copyFile(f) });
   if (canShareFiles) items.push({ text: "Share…", run: () => shareFile(f) });
   items.push("-", { text: "Remove from list", danger: true, run: () => removeFile(f) });
   showMenu(anchor, items);
@@ -815,9 +824,11 @@ function openViewer(f) {
     acts.append(el("button", { type: "button", onclick: () => sendTo(f, "gif") }, "Make GIF"));
   }
   acts.append(el("button", { type: "button", class: f.kind === "gif" ? "primary" : "", onclick: () => saveFile(f) }, icon(IC.save), "Save"));
+  if (canCopyFiles) acts.append(el("button", { type: "button", title: "Copy the file (Ctrl+C), then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
   if (canShareFiles) acts.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
   acts.append(el("button", { type: "button", class: "ghost", onclick: () => d.close() }, "Close"));
   box.append(el("h2", null, el("span", { style: "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", text: f.name }), el("small", { text: fileMeta(f) })), media, acts);
+  d.viewing = f;
   d.showModal();
 }
 $("viewer").addEventListener("click", (e) => { if (e.target === $("viewer")) $("viewer").close(); });
@@ -851,9 +862,38 @@ async function shareFile(f) {
 function resultActions(box, f) {
   box.textContent = "";
   box.append(el("button", { class: "primary", type: "button", onclick: () => saveFile(f) }, icon(IC.save), "Save " + (f.kind === "gif" ? "GIF" : "video")));
+  if (canCopyFiles) box.append(el("button", { type: "button", title: "Copy the file, then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
   if (canShareFiles) box.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
   if (f.kind === "video") box.append(el("button", { type: "button", "aria-haspopup": "menu", onclick: (e) => sendMenu(f, e.currentTarget) }, icon(IC.send), "Send to"));
 }
+
+/* Copying the real file. Browsers can only copy still pictures (a GIF becomes its
+   first frame), so the file goes to the small chudkev clipboard helper on this
+   computer (127.0.0.1), which puts it on the clipboard like a file manager does. */
+const CLIP_HELPER = "http://127.0.0.1:47821";
+const canCopyFiles = !isPhone;
+let copying = false;
+async function copyFile(f) {
+  if (copying) return;
+  copying = true;
+  const slow = setTimeout(() => say("Copying " + f.name + "…"), 400);
+  try {
+    const r = await fetch(CLIP_HELPER + "/copy", { method: "POST", headers: { "X-Name": encodeURIComponent(f.name) }, body: f.blob });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || "helper said " + r.status);
+    say("Copied " + f.name + ". Paste it in Discord, a chat or a folder.");
+  } catch (e) {
+    say(e instanceof TypeError
+      ? "Browsers can't copy video or GIF files, only still pictures. Drag it from Your files into Discord or a folder instead, or Save it."
+      : "Couldn't copy: " + (e.message || e));
+  } finally { clearTimeout(slow); copying = false; }
+}
+document.addEventListener("keydown", (e) => {
+  const d = $("viewer");
+  if (!canCopyFiles || !d.open || !d.viewing || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "c") return;
+  if (String(getSelection() || "").trim()) return;   // let normal text copying work
+  e.preventDefault(); copyFile(d.viewing);
+});
 
 /* ---------- opening files from the device ---------- */
 const VIDEO_RE = /\.(mp4|mov|webm|mkv|m4v|avi|3gp)$/i;
