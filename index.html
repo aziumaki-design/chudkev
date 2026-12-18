@@ -824,7 +824,7 @@ function openViewer(f) {
     acts.append(el("button", { type: "button", onclick: () => sendTo(f, "gif") }, "Make GIF"));
   }
   acts.append(el("button", { type: "button", class: f.kind === "gif" ? "primary" : "", onclick: () => saveFile(f) }, icon(IC.save), "Save"));
-  if (canCopyFiles) acts.append(el("button", { type: "button", title: "Copy the file (Ctrl+C), then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
+  if (canCopyFiles) acts.append(el("button", { type: "button", class: "copybtn", title: "Copy the file (Ctrl+C), then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
   if (canShareFiles) acts.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
   acts.append(el("button", { type: "button", class: "ghost", onclick: () => d.close() }, "Close"));
   box.append(el("h2", null, el("span", { style: "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", text: f.name }), el("small", { text: fileMeta(f) })), media, acts);
@@ -862,7 +862,7 @@ async function shareFile(f) {
 function resultActions(box, f) {
   box.textContent = "";
   box.append(el("button", { class: "primary", type: "button", onclick: () => saveFile(f) }, icon(IC.save), "Save " + (f.kind === "gif" ? "GIF" : "video")));
-  if (canCopyFiles) box.append(el("button", { type: "button", title: "Copy the file, then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
+  if (canCopyFiles) box.append(el("button", { type: "button", class: "copybtn", title: "Copy the file, then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
   if (canShareFiles) box.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
   if (f.kind === "video") box.append(el("button", { type: "button", "aria-haspopup": "menu", onclick: (e) => sendMenu(f, e.currentTarget) }, icon(IC.send), "Send to"));
 }
@@ -871,7 +871,26 @@ function resultActions(box, f) {
    first frame), so the file goes to the small chudkev clipboard helper on this
    computer (127.0.0.1), which puts it on the clipboard like a file manager does. */
 const CLIP_HELPER = "http://127.0.0.1:47821";
-const canCopyFiles = !isPhone;
+// Copy only shows in a browser where the helper has worked. Probing 127.0.0.1 on every
+// visit would make browsers ask every visitor for local network access, so instead the
+// helper's install opens #enable-copy once, and a failed copy turns the button off again.
+let canCopyFiles = !isPhone && localStorage.getItem("ck.clipHelper") === "1";
+function setCopyHelper(on) {
+  canCopyFiles = on && !isPhone;
+  if (on) localStorage.setItem("ck.clipHelper", "1"); else localStorage.removeItem("ck.clipHelper");
+  if (!canCopyFiles) for (const b of document.querySelectorAll(".copybtn")) b.remove();
+}
+function checkEnableCopy() {
+  if (location.hash !== "#enable-copy") return;
+  let back = "download"; try { back = current; } catch (_) {}   // `current` isn't set yet on first load
+  history.replaceState(null, "", "#" + back);
+  fetch(CLIP_HELPER + "/ping").then((r) => r.json()).then((j) => {
+    if (!j.ok) throw new Error();
+    setCopyHelper(true); say("Copy is on in this browser. Copied videos and GIFs paste as real files.");
+  }).catch(() => { setCopyHelper(false); say("The chudkev clipboard helper isn't running on this computer, so Copy stays off."); });
+}
+checkEnableCopy();
+window.addEventListener("hashchange", checkEnableCopy);
 let copying = false;
 async function copyFile(f) {
   if (copying) return;
@@ -883,9 +902,8 @@ async function copyFile(f) {
     if (!r.ok || !j.ok) throw new Error(j.error || "helper said " + r.status);
     say("Copied " + f.name + ". Paste it in Discord, a chat or a folder.");
   } catch (e) {
-    say(e instanceof TypeError
-      ? "Browsers can't copy video or GIF files, only still pictures. Drag it from Your files into Discord or a folder instead, or Save it."
-      : "Couldn't copy: " + (e.message || e));
+    if (e instanceof TypeError) { setCopyHelper(false); say("The clipboard helper isn't running on this computer, so Copy is hidden now. Drag the file from Your files into Discord or a folder instead."); }
+    else say("Couldn't copy: " + (e.message || e));
   } finally { clearTimeout(slow); copying = false; }
 }
 document.addEventListener("keydown", (e) => {
