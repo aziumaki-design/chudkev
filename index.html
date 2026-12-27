@@ -151,6 +151,16 @@ video, .preview-img { width: 100%; max-height: 56vh; background: #000; border-ra
 .times input { width: 100%; }
 .times button { padding: 6px 10px; font-size: 13px; }
 .times .len { font: 13px var(--mono); color: var(--muted); padding-bottom: 9px; white-space: nowrap; }
+/* GIFs and pictures play in a canvas instead of a video element */
+.fp canvas { width: 100%; height: auto; max-height: 56vh; object-fit: contain; border-radius: 10px; display: block; cursor: pointer; background: repeating-conic-gradient(#1c1e23 0 25%, #23262c 0 50%) 0 0 / 16px 16px; }
+.fp .fpbar { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.fp .fpbar button { min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.fp .fpbar span { font: 12px var(--mono); color: var(--muted); }
+.trim.stills .track, .trim.stills .times { display: none; }
+.slides { display: grid; gap: 10px; }
+.slides .strip { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.slides .sl { position: relative; width: 72px; height: 54px; border-radius: 6px; border: 1px solid var(--line); background: #000 center / cover no-repeat; }
+.slides .sl button { position: absolute; top: -7px; right: -7px; min-height: 0; width: 22px; height: 22px; padding: 0; border-radius: 99px; font-size: 13px; line-height: 1; }
 @media (max-width: 480px) { .times { grid-template-columns: 1fr 1fr; } .times .len { grid-column: 1 / -1; padding: 0; } }
 
 .result-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -194,9 +204,9 @@ dialog .card-in { display: grid; gap: 12px; }
       <!-- DOWNLOAD -->
       <section id="tool-download" class="stack" role="tabpanel" aria-labelledby="tab-download">
         <div class="card">
-          <h2>Download a video</h2>
+          <h2>Download from a link</h2>
           <div class="row">
-            <input type="url" id="linkIn" class="grow" placeholder="https://x.com/…/status/…" autocomplete="off" inputmode="url" aria-label="Video link">
+            <input type="url" id="linkIn" class="grow" placeholder="X post, Discord file, GIF, picture or video link" autocomplete="off" inputmode="url" aria-label="Link">
             <button id="linkGo" class="primary" style="min-height:40px;font-size:14px">Download</button>
           </div>
           <label class="row hint hidden" for="keepVid" id="keepRow"><input type="checkbox" id="keepVid" checked> Also keep a copy in Downloads/chudkev</label>
@@ -204,8 +214,8 @@ dialog .card-in { display: grid; gap: 12px; }
           <div class="chips hidden" id="vidPick"></div>
           <div class="note" id="linkNote"></div>
           <label class="drop" for="fileIn" id="drop">
-            <strong>Or open a video from this device</strong>
-            <p>Tap to pick, or drop it anywhere on the page<span class="fine-only">, or paste it with Ctrl+V</span>. MP4, MOV, WebM, MKV.</p>
+            <strong>Or open a file from this device</strong>
+            <p>Tap to pick, or drop it anywhere on the page<span class="fine-only">, or paste it with Ctrl+V</span>. Videos, GIFs and pictures.</p>
           </label>
         </div>
         <div class="card hidden" id="gotCard">
@@ -214,7 +224,7 @@ dialog .card-in { display: grid; gap: 12px; }
           <div class="result-actions">
             <button class="primary" id="gotCompress">Compress it</button>
             <button id="gotGif">Make a GIF</button>
-            <button id="gotSave">Save video</button>
+            <button id="gotSave">Save</button>
           </div>
         </div>
       </section>
@@ -261,7 +271,7 @@ dialog .card-in { display: grid; gap: 12px; }
       <!-- GIF -->
       <section id="tool-gif" class="stack hidden" role="tabpanel" aria-labelledby="tab-gif">
         <div class="card">
-          <h2>Make a GIF <small id="gInfo"></small></h2>
+          <h2>GIF <small id="gInfo"></small></h2>
           <div id="gInput"></div>
           <div id="gEditor"></div>
           <div class="note warn hidden" id="gLong"></div>
@@ -270,7 +280,7 @@ dialog .card-in { display: grid; gap: 12px; }
               <span class="cap">Max file size</span>
               <div class="chips" id="gSize"></div>
             </div>
-            <div class="field">
+            <div class="field" id="gFpsField">
               <span class="cap">Frame rate</span>
               <div class="chips" id="gFps"></div>
             </div>
@@ -312,13 +322,13 @@ dialog .card-in { display: grid; gap: 12px; }
       <div class="card">
         <h2>Your files <small id="filesCount"></small></h2>
         <div class="files" id="fileList"></div>
-        <button id="addFile" class="small" style="justify-self:start">+ Open a video</button>
+        <button id="addFile" class="small" style="justify-self:start">+ Open a file</button>
         <p class="hint">Files stay in this tab until you close it. Use <b>Send to</b> to pass one to another tool without downloading it.</p>
       </div>
     </aside>
   </div>
 </div>
-<input type="file" id="fileIn" accept="video/*,.mp4,.mov,.webm,.mkv,.m4v" class="hidden">
+<input type="file" id="fileIn" accept="video/*,image/*,.mp4,.mov,.webm,.mkv,.m4v,.gif" multiple class="hidden">
 <dialog id="viewer"><div class="card-in" id="viewerIn"></div></dialog>
 <p class="hint hidden" id="saveMsg" role="status" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--raise);border:1px solid var(--line2);padding:9px 14px;border-radius:10px;z-index:70;max-width:calc(100vw - 32px)"></p>
 
@@ -676,10 +686,23 @@ const files = [];
 let fileSeq = 1;
 const ORIGIN = { download: "Downloaded", device: "From device", compress: "Compressed", gif: "GIF" };
 
+const VIDEO_RE = /\.(mp4|mov|webm|mkv|m4v|avi|3gp)$/i, IMG_RE = /\.(gif|png|jpe?g|jfif|webp|bmp|avif|heic|heif)$/i;
+const isVideoFile = (f) => (f.type || "").startsWith("video/") || VIDEO_RE.test(f.name || "");
+const isImageFile = (f) => (f.type || "").startsWith("image/") || IMG_RE.test(f.name || "");
+function kindOf(blob, name) {
+  const t = blob.type || "";
+  if (t === "image/gif" || (!t && /\.gif$/i.test(name))) return "gif";
+  if (t.startsWith("image/") || (!t.startsWith("video/") && IMG_RE.test(name))) return "image";
+  return "video";
+}
+const KIND_WORD = { video: "video", gif: "GIF", image: "picture" };
 function addFile(blob, name, origin, extra) {
-  const f = Object.assign({ id: fileSeq++, blob, name, origin, kind: /\.gif$/i.test(name) || blob.type === "image/gif" ? "gif" : "video", url: URL.createObjectURL(blob), thumb: "", dur: 0, w: 0, h: 0, trim: null, probe: null }, extra || {});
+  const f = Object.assign({ id: fileSeq++, blob, name, origin, kind: kindOf(blob, name), url: URL.createObjectURL(blob), thumb: "", dur: 0, w: 0, h: 0, trim: null, probe: null }, extra || {});
   files.unshift(f);
-  if (f.kind === "gif") f.thumb = f.url; else queueThumb(f);
+  if (f.kind !== "video") {
+    f.thumb = f.url;
+    const im = new Image(); im.onload = () => { f.w = im.naturalWidth; f.h = im.naturalHeight; }; im.src = f.url;
+  } else queueThumb(f);
   renderFiles(f.id);
   return f;
 }
@@ -687,6 +710,7 @@ function removeFile(f) {
   const i = files.indexOf(f); if (i < 0) return;
   files.splice(i, 1);
   for (const t of [compress, gif]) if (t.file === f) t.setFile(null);
+  if (gif.slides.includes(f)) gif.setSlides(gif.slides.filter((x) => x !== f));
   if (got.file === f) showGot(null);
   setTimeout(() => URL.revokeObjectURL(f.url), 1000);
   renderFiles();
@@ -709,7 +733,7 @@ function fileRow(f, opts) {
   const row = el(opts.tag || "div", { class: "file", "data-id": f.id, type: opts.tag === "button" ? "button" : null },
     thumbEl(f), el("div", { class: "nm", title: f.name, text: f.name }), el("div", { class: "sub" }, el("div", { class: "mt", text: fileMeta(f, opts.actions === false) }), act));
   if (opts.actions !== false) {
-    if (f.kind === "video") act.append(el("button", { type: "button", title: "Send to another tool", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); sendMenu(f, e.currentTarget); } }, icon(IC.send), "Send to"));
+    act.append(el("button", { type: "button", title: "Send to another tool", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); sendMenu(f, e.currentTarget); } }, icon(IC.send), "Send to"));
     act.append(el("button", { type: "button", class: "ghost", title: "More", "aria-label": "More actions for " + f.name, "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); moreMenu(f, e.currentTarget); } }, icon(IC.more)));
   }
   if (opts.actions !== false) {
@@ -799,11 +823,16 @@ window.addEventListener("resize", placeMenu);
 document.addEventListener("scroll", placeMenu, true);
 
 const TOOLS = { compress: "Compress", gif: "Make a GIF" };
-function sendTo(f, tool) { const t = tool === "compress" ? compress : gif; t.setFile(f); showTool(tool); if ($("viewer").open) $("viewer").close(); }
+const toolLabel = (k, f) => k === "gif" ? (f.kind === "gif" ? "Trim or shrink the GIF" : f.kind === "image" ? "Turn into a GIF" : "Make a GIF") : TOOLS[k];
+function sendTo(f, tool) {
+  const t = tool === "compress" ? compress : gif;
+  if (!t.kinds.includes(f.kind)) return say(TOOLS[tool] + " only takes videos.");
+  t.setFile(f); showTool(tool); if ($("viewer").open) $("viewer").close();
+}
 function sendMenu(f, anchor) {
-  showMenu(anchor, [{ label: "Send to" }, ...Object.entries(TOOLS).map(([k, label]) => {
+  showMenu(anchor, [{ label: "Send to" }, ...Object.keys(TOOLS).filter((k) => (k === "compress" ? compress : gif).kinds.includes(f.kind)).map((k) => {
     const t = k === "compress" ? compress : gif, here = t.file === f;
-    return { text: label + (here ? " (open there)" : ""), run: () => sendTo(f, k) };
+    return { text: toolLabel(k, f) + (here ? " (open there)" : ""), run: () => sendTo(f, k) };
   })]);
 }
 function moreMenu(f, anchor) {
@@ -817,12 +846,12 @@ function moreMenu(f, anchor) {
 /* ---------- preview dialog ---------- */
 function openViewer(f) {
   const d = $("viewer"), box = $("viewerIn"); box.textContent = "";
-  const media = f.kind === "gif" ? el("img", { class: "preview-img", src: f.url, alt: f.name }) : el("video", { src: f.url, controls: true, playsinline: true, preload: "metadata" });
+  const media = f.kind !== "video" ? el("img", { class: "preview-img", src: f.url, alt: f.name }) : el("video", { src: f.url, controls: true, playsinline: true, preload: "metadata" });
   const acts = el("div", { class: "result-actions" });
   if (f.kind === "video") {
     acts.append(el("button", { class: "primary", type: "button", onclick: () => sendTo(f, "compress") }, "Compress"));
     acts.append(el("button", { type: "button", onclick: () => sendTo(f, "gif") }, "Make GIF"));
-  }
+  } else acts.append(el("button", { type: "button", onclick: () => sendTo(f, "gif") }, f.kind === "gif" ? "Trim or shrink" : "Make GIF"));
   acts.append(el("button", { type: "button", class: f.kind === "gif" ? "primary" : "", onclick: () => saveFile(f) }, icon(IC.save), "Save"));
   if (canCopyFiles) acts.append(el("button", { type: "button", class: "copybtn", title: "Copy the file (Ctrl+C), then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
   if (canShareFiles) acts.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
@@ -861,10 +890,10 @@ async function shareFile(f) {
 }
 function resultActions(box, f) {
   box.textContent = "";
-  box.append(el("button", { class: "primary", type: "button", onclick: () => saveFile(f) }, icon(IC.save), "Save " + (f.kind === "gif" ? "GIF" : "video")));
+  box.append(el("button", { class: "primary", type: "button", onclick: () => saveFile(f) }, icon(IC.save), "Save " + KIND_WORD[f.kind]));
   if (canCopyFiles) box.append(el("button", { type: "button", class: "copybtn", title: "Copy the file, then paste it in Discord or a folder", onclick: () => copyFile(f) }, icon(IC.copy), "Copy"));
   if (canShareFiles) box.append(el("button", { type: "button", onclick: () => shareFile(f) }, icon(IC.share), "Share"));
-  if (f.kind === "video") box.append(el("button", { type: "button", "aria-haspopup": "menu", onclick: (e) => sendMenu(f, e.currentTarget) }, icon(IC.send), "Send to"));
+  box.append(el("button", { type: "button", "aria-haspopup": "menu", onclick: (e) => sendMenu(f, e.currentTarget) }, icon(IC.send), "Send to"));
 }
 
 /* Copying the real file. Browsers can only copy still pictures (a GIF becomes its
@@ -914,16 +943,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- opening files from the device ---------- */
-const VIDEO_RE = /\.(mp4|mov|webm|mkv|m4v|avi|3gp)$/i;
-function openDeviceFile(file, target) {
-  if (!file) return;
-  if (!(file.type.startsWith("video/") || VIDEO_RE.test(file.name))) { say("That isn't a video file."); return; }
-  const f = addFile(file, file.name, "device");
-  if (target) target.setFile(f); else if (current === "download") showGot(f); else (current === "compress" ? compress : gif).setFile(f);
-}
 let pickTarget = null;
-function pickFromDevice(target) { pickTarget = target || null; $("fileIn").value = ""; $("fileIn").click(); }
-$("fileIn").onchange = () => { const f = $("fileIn").files[0]; openDeviceFile(f, pickTarget); pickTarget = null; };
+function pickFromDevice(target) {
+  pickTarget = target || null;
+  const fi = $("fileIn");
+  fi.accept = target === "slides" ? "image/*" : target === compress ? "video/*,.mp4,.mov,.webm,.mkv,.m4v" : "video/*,image/*,.mp4,.mov,.webm,.mkv,.m4v,.gif";
+  fi.value = ""; fi.click();
+}
+$("fileIn").onchange = () => {
+  const list = [...$("fileIn").files], t = pickTarget; pickTarget = null;
+  if (t === "slides") gif.addSlides(list); else openDeviceFiles(list, t);
+};
 $("addFile").onclick = () => pickFromDevice(null);
 $("drop").addEventListener("click", (e) => { e.preventDefault(); pickFromDevice(null); });
 let dragDepth = 0;
@@ -932,16 +962,35 @@ window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth =
 window.addEventListener("dragover", (e) => { e.preventDefault(); });
 window.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); if (e.dataTransfer) openDeviceFiles(e.dataTransfer.files); });
 
-// Several files at once (drop or paste): all videos go into "Your files", the first one opens.
-function openDeviceFiles(list) {
+// Files from a pick, drop or paste. They all go into "Your files" and the first one opens.
+// Several pictures at once become one slideshow in the GIF tool.
+function pastedName(file) {
+  if (file.name && !/^image\.\w+$/i.test(file.name)) return file.name;
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return "pasted " + p(d.getHours()) + "." + p(d.getMinutes()) + "." + p(d.getSeconds()) + "." + ((file.type || "image/png").split("/")[1] || "png").replace("jpeg", "jpg");
+}
+function openDeviceFiles(list, target) {
   const all = [...(list || [])];
   if (!all.length) return false;
-  const vids = all.filter((f) => f.type.startsWith("video/") || VIDEO_RE.test(f.name));
-  if (!vids.length) { say(all.length > 1 ? "None of those are videos." : "That isn't a video file."); return true; }
-  for (const f of vids.slice(1)) addFile(f, f.name, "device");
-  openDeviceFile(vids[0], null);
-  if (vids.length < all.length) say("Skipped " + (all.length - vids.length) + " file(s) that aren't videos.");
+  const ok = all.filter((f) => isVideoFile(f) || isImageFile(f));
+  if (!ok.length) { say(all.length > 1 ? "None of those are videos, GIFs or pictures." : "That isn't a video, GIF or picture."); return true; }
+  const added = ok.map((f) => addFile(f, pastedName(f), "device"));
+  openAdded(added, target);
+  if (ok.length < all.length) say("Skipped " + (all.length - ok.length) + " file(s) that aren't videos, GIFs or pictures.");
   return true;
+}
+function openAdded(added, target) {
+  const first = added[0];
+  if (first.kind === "video") {
+    if (target) target.setFile(first); else if (current === "download") showGot(first); else (current === "compress" ? compress : gif).setFile(first);
+    return;
+  }
+  if (current === "download" && !target && added.length === 1) { showGot(first); return; }
+  if (target === compress) say("Compress only takes videos, so this opened in the GIF tool.");
+  gif.setFile(first);
+  const stills = added.filter((f) => f.kind === "image");
+  if (first.kind === "image" && stills.length > 1) gif.setSlides(stills);
+  showTool("gif");
 }
 
 // Paste: a copied video file opens like a dropped one; a pasted link outside a text box starts a download.
@@ -949,9 +998,18 @@ window.addEventListener("paste", (e) => {
   const cd = e.clipboardData;
   if (!cd) return;
   const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName));
-  if (cd.files && cd.files.length) { e.preventDefault(); openDeviceFiles(cd.files); return; }
+  let fl = [...(cd.files || [])];
+  if (!fl.length) fl = [...(cd.items || [])].filter((it) => it.kind === "file").map((it) => it.getAsFile()).filter(Boolean);
+  // "Copy image" on a GIF in a browser or Discord copies only a still PNG, plus the page's <img> with the
+  // real link. When that link is a GIF, download it instead so the animation survives.
+  const html = cd.getData("text/html") || "";
+  const imgSrc = ((/<img[^>]+src="(https?:[^"]+)"/i.exec(html) || [])[1] || "").replace(/&amp;/g, "&");
+  if (fl.length === 1 && fl[0].type === "image/png" && imgSrc && /\.gif(\?|$)|giphy\.com|tenor\.com/i.test(imgSrc) && !typing) {
+    e.preventDefault(); showTool("download"); $("linkIn").value = imgSrc; $("linkGo").click(); return;
+  }
+  if (fl.length) { e.preventDefault(); openDeviceFiles(fl); return; }
   if (typing) return;
-  const text = (cd.getData("text/plain") || "").trim();
+  const text = (cd.getData("text/plain") || "").trim() || imgSrc;
   if (/^file:\/\//i.test(text) || /^file:\/\//im.test(cd.getData("text/uri-list") || "")) {
     e.preventDefault(); say("The browser only passed the file's location, not the file. Drag it onto the page or tap to pick it instead."); return;
   }
@@ -972,11 +1030,212 @@ function showTool(name, noScroll) {
 }
 for (const b of document.querySelectorAll(".tools button")) b.onclick = () => showTool(b.dataset.tool);
 
+/* ================= GIFs and pictures: decode to frames, play them in a canvas ================= */
+// A small stand-in for <video> so the trim editor and the GIF maker work the same on GIFs and pictures.
+class FramePlayer extends EventTarget {
+  constructor() {
+    super();
+    this.canvas = el("canvas", { title: "Click to play or pause" });
+    this.ctx = this.canvas.getContext("2d");
+    this.btn = el("button", { type: "button" }, "Play");
+    this.info = el("span");
+    this.el = el("div", { class: "fp hidden" }, this.canvas, el("div", { class: "fpbar" }, this.btn, this.info));
+    this.frames = []; this.t = 0; this.duration = NaN; this.paused = true; this.videoWidth = 0; this.videoHeight = 0; this.shown = -1; this.gen = 0; this.err = null;
+    const toggle = () => (this.paused ? this.play() : this.pause());
+    this.canvas.onclick = toggle; this.btn.onclick = toggle;
+  }
+  fire(n) { this.dispatchEvent(new Event(n)); }
+  get currentTime() { return this.t; }
+  set currentTime(v) {
+    this.t = Math.max(0, Math.min(this.duration || 0, +v || 0)); this.draw();
+    queueMicrotask(() => { this.fire("seeked"); this.fire("timeupdate"); });
+  }
+  frameAt(t) { const fr = this.frames; let lo = 0, hi = fr.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fr[m].t <= t + 1e-6) lo = m; else hi = m - 1; } return lo; }
+  draw() {
+    if (!this.frames.length) return;
+    const i = this.frameAt(this.t); if (i === this.shown) return;
+    this.shown = i; this.ctx.clearRect(0, 0, this.videoWidth, this.videoHeight); this.ctx.drawImage(this.frames[i].img, 0, 0);
+  }
+  play() {
+    if (!this.paused || this.frames.length < 2) return Promise.resolve();
+    this.paused = false; this.btn.textContent = "Pause"; this.fire("play");
+    let last = performance.now();
+    const step = (now) => {
+      if (this.paused) return;
+      this.t += (now - last) / 1000; last = now;
+      if (this.t >= this.duration) this.t %= this.duration;
+      this.draw(); this.fire("timeupdate"); requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return Promise.resolve();
+  }
+  pause() { if (this.paused) return; this.paused = true; this.btn.textContent = "Play"; this.fire("pause"); }
+  clear() {
+    this.pause(); this.gen++;
+    for (const f of this.frames) if (f.img.close) f.img.close();
+    this.frames = []; this.duration = NaN; this.videoWidth = this.videoHeight = 0; this.shown = -1; this.t = 0; this.err = null;
+  }
+  async load(job) {
+    this.clear(); const g = this.gen;
+    this.info.textContent = "Reading…"; this.btn.classList.add("hidden");
+    try {
+      const r = await job();
+      if (g !== this.gen) { for (const f of r.frames) if (f.img.close) f.img.close(); return; }
+      this.frames = r.frames; this.videoWidth = r.w; this.videoHeight = r.h;
+      this.canvas.width = r.w; this.canvas.height = r.h;
+      const lastF = r.frames[r.frames.length - 1]; this.duration = lastF.t + lastF.d;
+      this.btn.classList.toggle("hidden", r.frames.length < 2);
+      this.info.textContent = r.stills ? (r.frames.length > 1 ? r.frames.length + " pictures" : "") : r.frames.length + " frames · " + fmtT(this.duration);
+      this.draw(); this.fire("loadedmetadata");
+    } catch (e) {
+      if (g !== this.gen) return;
+      this.err = e; this.info.textContent = ""; this.fire("error");
+    }
+  }
+}
+
+// GIF decoder for browsers without ImageDecoder (Safari, Firefox).
+function gifLzw(minCode, data, npix) {
+  const out = new Uint8Array(npix), clear = 1 << minCode, eoi = clear + 1;
+  const prefix = new Int16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
+  for (let i = 0; i < clear; i++) suffix[i] = i;
+  let size = minCode + 1, avail = clear + 2, old = -1, first = 0, bits = 0, acc = 0, op = 0, pos = 0;
+  while (op < npix) {
+    while (bits < size) { if (pos >= data.length) return out; acc |= data[pos++] << bits; bits += 8; }
+    let code = acc & ((1 << size) - 1); acc >>>= size; bits -= size;
+    if (code === clear) { size = minCode + 1; avail = clear + 2; old = -1; continue; }
+    if (code === eoi) break;
+    if (old === -1) { if (code >= clear) break; out[op++] = code; old = first = code; continue; }
+    const inCode = code; let sp = 0;
+    if (code > avail) break;
+    if (code === avail) { stack[sp++] = first; code = old; }
+    while (code >= clear) { stack[sp++] = suffix[code]; code = prefix[code]; }
+    first = code; stack[sp++] = first;
+    if (avail < 4096) { prefix[avail] = old; suffix[avail] = first; avail++; if (avail === (1 << size) && size < 12) size++; }
+    old = inCode;
+    while (sp > 0 && op < npix) out[op++] = stack[--sp];
+  }
+  return out;
+}
+async function decodeGifBytes(b) {
+  let p = 6; const u16 = () => { const v = b[p] | (b[p + 1] << 8); p += 2; return v; };
+  if (b[0] !== 71 || b[1] !== 73 || b[2] !== 70) throw new Error("this isn't a GIF");
+  const W = u16(), H = u16(), fl = b[p++]; p += 2;
+  if (!W || !H) throw new Error("the GIF has no size");
+  let gct = null; if (fl & 0x80) { const n = 3 * (1 << ((fl & 7) + 1)); gct = b.subarray(p, p + n); p += n; }
+  const cv = new Uint8ClampedArray(W * H * 4), frames = [];
+  let delay = 0, trans = -1, disposal = 0, t = 0;
+  const skipBlocks = () => { while (p < b.length && b[p]) p += b[p] + 1; p++; };
+  while (p < b.length) {
+    const c = b[p++];
+    if (c === 0x3B) break;
+    if (c === 0x21) {
+      const lab = b[p++];
+      if (lab === 0xF9 && b[p] === 4) { p++; const pf = b[p++]; delay = u16(); const ti = b[p++]; p++; disposal = (pf >> 2) & 7; trans = pf & 1 ? ti : -1; }
+      else skipBlocks();
+      continue;
+    }
+    if (c !== 0x2C) break;
+    const x = u16(), y = u16(), w = u16(), h = u16(), f2 = b[p++];
+    let ct = gct; if (f2 & 0x80) { const n = 3 * (1 << ((f2 & 7) + 1)); ct = b.subarray(p, p + n); p += n; }
+    const minCode = b[p++];
+    let len = 0; for (let q = p; q < b.length && b[q]; q += b[q] + 1) len += b[q];
+    const data = new Uint8Array(len); let o = 0;
+    while (p < b.length && b[p]) { data.set(b.subarray(p + 1, p + 1 + b[p]), o); o += b[p]; p += b[p] + 1; }
+    p++;
+    const idx = gifLzw(minCode, data, w * h);
+    let rows = null;
+    if (f2 & 0x40) { rows = []; for (const [s0, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let r = s0; r < h; r += st) rows.push(r); }
+    const saved = disposal === 3 ? cv.slice() : null;
+    for (let i = 0; i < h; i++) {
+      const yy = y + (rows ? rows[i] : i); if (yy >= H) continue;
+      for (let j = 0; j < w; j++) {
+        const xx = x + j; if (xx >= W) continue;
+        const v = idx[i * w + j]; if (v === trans || !ct || v * 3 + 2 >= ct.length) continue;
+        const k = (yy * W + xx) * 4; cv[k] = ct[v * 3]; cv[k + 1] = ct[v * 3 + 1]; cv[k + 2] = ct[v * 3 + 2]; cv[k + 3] = 255;
+      }
+    }
+    const d = delay <= 1 ? 0.1 : delay / 100;   // like browsers: 0 or 1 hundredths play as 0.1 s
+    frames.push({ img: await createImageBitmap(new ImageData(cv.slice(), W, H)), t, d }); t += d;
+    if (frames.length * W * H * 4 > MEDIA_CAP) throw new Error("this GIF is too big to edit here");
+    if (disposal === 2) for (let yy = y; yy < Math.min(H, y + h); yy++) cv.fill(0, (yy * W + x) * 4, (yy * W + Math.min(W, x + w)) * 4);
+    else if (saved) cv.set(saved);
+    delay = 0; trans = -1; disposal = 0;
+  }
+  if (!frames.length) throw new Error("the GIF has no frames");
+  return { frames, w: W, h: H };
+}
+const MEDIA_CAP = isPhone ? 500e6 : 1500e6;
+async function sniffType(blob) {
+  const b = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const at = (o, str) => [...str].every((ch, i) => b[o + i] === ch.charCodeAt(0));
+  if (at(0, "GIF8")) return "image/gif";
+  if (b[0] === 0x89 && at(1, "PNG")) return "image/png";
+  if (b[0] === 0xFF && b[1] === 0xD8) return "image/jpeg";
+  if (at(0, "RIFF") && at(8, "WEBP")) return "image/webp";
+  if (at(4, "ftypavif") || at(4, "ftypavis")) return "image/avif";
+  if (at(4, "ftypheic") || at(4, "ftypmif1")) return "image/heic";
+  if (at(4, "ftypqt")) return "video/quicktime";
+  if (at(4, "ftyp")) return "video/mp4";
+  if (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) return "video/webm";
+  const head = String.fromCharCode(...b).trimStart().toLowerCase();
+  if (head.startsWith("<!doctype") || head.startsWith("<html") || head.startsWith("<")) return "text/html";
+  return "";
+}
+// Animated GIF / WebP / PNG -> frames. Returns null for a single still frame.
+async function decodeAnimated(blob) {
+  const type = (await sniffType(blob)) || blob.type;
+  if (window.ImageDecoder && type && (await ImageDecoder.isTypeSupported(type).catch(() => false))) {
+    const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type });
+    try {
+      await dec.tracks.ready;
+      const tr = dec.tracks.selectedTrack;
+      if (!tr || !tr.animated) return null;
+      await dec.completed;
+      const n = tr.frameCount, frames = []; let t = 0, w = 0, h = 0;
+      for (let i = 0; i < n; i++) {
+        const { image } = await dec.decode({ frameIndex: i });
+        w = image.displayWidth; h = image.displayHeight;
+        let d = (image.duration || 0) / 1e6; if (d < 0.02) d = 0.1;
+        frames.push({ img: await createImageBitmap(image), t, d }); image.close(); t += d;
+        if (frames.length * w * h * 4 > MEDIA_CAP) { for (const f of frames) f.img.close(); throw new Error("this is too big to edit here"); }
+      }
+      return n > 1 ? { frames, w, h } : (frames.forEach((f) => f.img.close()), null);
+    } finally { dec.close(); }
+  }
+  if (type === "image/gif") { const r = await decodeGifBytes(new Uint8Array(await blob.arrayBuffer())); return r.frames.length > 1 ? r : (r.frames[0].img.close(), null); }
+  return null;
+}
+// One or more pictures -> one frame each, all fitted into the first picture's size (white bars, no stretching).
+async function decodeStills(list, secs) {
+  const bms = [];
+  try {
+    for (const f of list) bms.push(await createImageBitmap(f.blob));
+  } catch (e) { for (const b of bms) b.close(); throw new Error("this browser can't read that picture"); }
+  const k = Math.min(1, 1920 / Math.max(bms[0].width, bms[0].height));
+  const W = Math.max(1, Math.round(bms[0].width * k)), H = Math.max(1, Math.round(bms[0].height * k));
+  const frames = [];
+  for (let i = 0; i < bms.length; i++) {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);   // GIFs can't do soft transparency
+    x.imageSmoothingQuality = "high";
+    const bm = bms[i], s = Math.min(W / bm.width, H / bm.height), dw = bm.width * s, dh = bm.height * s;
+    x.drawImage(bm, (W - dw) / 2, (H - dh) / 2, dw, dh); bm.close();
+    frames.push({ img: c, t: i * secs, d: secs });
+  }
+  return { frames, w: W, h: H, stills: true };
+}
+async function decodeMedia(list, secs) {
+  if (list.length === 1) { const a = await decodeAnimated(list[0].blob); if (a) return Object.assign(a, { stills: false }); }
+  return decodeStills(list, secs);
+}
+
 /* ================= the trim editor (one per tool) ================= */
 class Editor {
   constructor(root, onChange) {
-    this.onChange = onChange; this.file = null; this.a = 0; this.b = 0;
-    this.video = el("video", { controls: true, playsinline: true, preload: "auto" });
+    this.onChange = onChange; this.file = null; this.a = 0; this.b = 0; this.stills = false;
+    this.vel = el("video", { controls: true, playsinline: true, preload: "auto" });
+    this.fp = new FramePlayer(); this.media = this.vel;
     this.sel = el("div", { class: "sel" }); this.ph = el("div", { class: "ph" });
     this.hA = el("div", { class: "hd", tabindex: "0", role: "slider", "aria-label": "Start" });
     this.hB = el("div", { class: "hd", tabindex: "0", role: "slider", "aria-label": "End" });
@@ -989,26 +1248,29 @@ class Editor {
       el("div", { class: "field" }, el("span", { class: "cap", text: "Start (s)" }), el("div", { class: "row" }, this.inA, here("a"))),
       el("div", { class: "field" }, el("span", { class: "cap", text: "End (s)" }), el("div", { class: "row" }, this.inB, here("b"))),
       this.len);
-    this.wrap = el("div", { class: "trim hidden" }, this.video, this.track, times);
+    this.wrap = el("div", { class: "trim hidden" }, this.vel, this.fp.el, this.track, times);
     root.append(this.wrap);
     this.inA.onchange = () => this.set(parseFloat(this.inA.value) || 0, this.b);
     this.inB.onchange = () => this.set(this.a, parseFloat(this.inB.value) || this.dur);
-    this.video.addEventListener("loadedmetadata", () => {
-      const f = this.file; if (!f) return;
-      this.dur = isFinite(this.video.duration) ? this.video.duration : 0;
-      if (!f.dur) { f.dur = this.dur; f.w = this.video.videoWidth; f.h = this.video.videoHeight; }
-      const [a, b] = f.trim || [0, this.dur];
-      this.set(a, b, true);
-      this.ready = this.dur > 0 && this.video.videoWidth > 0;
-      this.onChange(this.ready ? "ready" : "error");
-    });
-    this.video.addEventListener("error", () => { if (this.file) { this.ready = false; this.onChange("error"); } });
-    this.video.addEventListener("timeupdate", () => this.drawPh());
-    this.video.addEventListener("play", () => {
-      if (this.video.currentTime < this.a - 0.05 || this.video.currentTime >= this.b - 0.05) this.video.currentTime = this.a;
-      const loop = () => { if (this.video.paused) return; if (this.video.currentTime >= this.b) this.video.currentTime = this.a; this.drawPh(); requestAnimationFrame(loop); };
-      requestAnimationFrame(loop);
-    });
+    for (const m of [this.vel, this.fp]) {
+      const on = (n, fn) => m.addEventListener(n, () => { if (m === this.media) fn(); });
+      on("loadedmetadata", () => {
+        const f = this.file; if (!f) return;
+        this.dur = isFinite(m.duration) ? m.duration : 0;
+        if (!f.dur && f.kind === "video") { f.dur = this.dur; f.w = m.videoWidth; f.h = m.videoHeight; }
+        const [a, b] = (!this.stills && f.trim) || [0, this.dur];
+        this.set(a, b, true);
+        this.ready = this.dur > 0 && m.videoWidth > 0;
+        this.onChange(this.ready ? "ready" : "error");
+      });
+      on("error", () => { if (this.file) { this.ready = false; this.onChange("error"); } });
+      on("timeupdate", () => this.drawPh());
+      on("play", () => {
+        if (m.currentTime < this.a - 0.05 || m.currentTime >= this.b - 0.05) m.currentTime = this.a;
+        const loop = () => { if (m.paused || m !== this.media) return; if (m.currentTime >= this.b) m.currentTime = this.a; this.drawPh(); requestAnimationFrame(loop); };
+        requestAnimationFrame(loop);
+      });
+    }
     this.drag(this.hA, "a"); this.drag(this.hB, "b");
     this.track.addEventListener("pointerdown", (e) => { if (e.target.classList.contains("hd") || !this.dur) return; this.video.currentTime = this.timeAt(e.clientX); this.drawPh(); });
     for (const [h, k] of [[this.hA, "a"], [this.hB, "b"]]) h.addEventListener("keydown", (e) => {
@@ -1017,6 +1279,7 @@ class Editor {
       k === "a" ? this.set(this.a + d, this.b) : this.set(this.a, this.b + d);
     });
   }
+  get video() { return this.media; }
   timeAt(x) { const r = this.track.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * this.dur; }
   drag(h, k) {
     h.addEventListener("pointerdown", (e) => {
@@ -1031,7 +1294,7 @@ class Editor {
     a = Math.max(0, Math.min(d, a)); b = Math.max(0, Math.min(d, b));
     if (b - a < 0.1) { if (b >= d) a = Math.max(0, b - 0.1); else b = Math.min(d, a + 0.1); }
     this.a = Math.round(a * 100) / 100; this.b = Math.round(b * 100) / 100;
-    if (this.file) this.file.trim = this.a < 0.01 && this.b > d - 0.01 ? null : [this.a, this.b];
+    if (this.file && !this.stills) this.file.trim = this.a < 0.01 && this.b > d - 0.01 ? null : [this.a, this.b];
     if (document.activeElement !== this.inA) this.inA.value = this.a.toFixed(2);
     if (document.activeElement !== this.inB) this.inB.value = this.b.toFixed(2);
     this.inA.max = this.inB.max = d.toFixed(2);
@@ -1039,29 +1302,40 @@ class Editor {
     this.sel.style.left = pa + "%"; this.sel.style.width = (pb - pa) + "%";
     this.hA.style.left = pa + "%"; this.hB.style.left = pb + "%";
     this.hA.setAttribute("aria-valuetext", fmtT(this.a)); this.hB.setAttribute("aria-valuetext", fmtT(this.b));
-    this.len.textContent = "Length " + fmtT(this.b - this.a) + (this.file && this.file.trim ? "" : " (whole video)");
+    this.len.textContent = "Length " + fmtT(this.b - this.a) + (this.file && this.file.trim ? "" : " (all of it)");
     this.drawPh();
     if (!quiet) this.onChange("trim");
   }
   drawPh() { this.ph.style.left = (this.dur ? this.video.currentTime / this.dur * 100 : 0) + "%"; }
-  load(f) {
-    this.file = f; this.ready = false; this.dur = 0;
-    this.wrap.classList.toggle("hidden", !f);
-    if (!f) { this.video.removeAttribute("src"); this.video.load(); return; }
-    this.video.src = f.url;
+  load(f, slides, secs) {
+    this.file = f; this.ready = false; this.dur = 0; this.stills = false;
+    this.wrap.classList.toggle("hidden", !f); this.wrap.classList.remove("stills");
+    this.vel.pause(); this.fp.clear();
+    const vid = !f || f.kind === "video";
+    this.media = vid ? this.vel : this.fp;
+    this.vel.classList.toggle("hidden", !vid); this.fp.el.classList.toggle("hidden", vid);
+    if (!vid || !f) { this.vel.removeAttribute("src"); this.vel.load(); }
+    if (!f) return;
+    if (vid) { this.vel.src = f.url; return; }
+    this.fp.load(async () => {
+      const r = await decodeMedia(slides && slides.length ? slides : [f], secs || 1);
+      this.stills = r.stills; this.wrap.classList.toggle("stills", r.stills);
+      return r;
+    });
   }
-  pause() { if (!this.video.paused) this.video.pause(); }
+  pause() { if (!this.media.paused) this.media.pause(); }
   get range() { return [this.a, this.b]; }
   get whole() { return !this.file || !this.file.trim; }
 }
 
 /* a tool = an input picker + an editor; compress and gif both use this */
-function makeTool(name, inputBox, editorBox, infoEl, onFile, onChange) {
-  const t = { name, file: null };
+function makeTool(name, inputBox, editorBox, infoEl, onFile, onChange, kinds) {
+  const t = { name, file: null, kinds };
   t.editor = new Editor(editorBox, (why) => {
     t.editor.failed = why === "error";
-    if (why === "error") infoEl.textContent = "can't play this video here";
-    else if (t.file) infoEl.textContent = t.file.w ? t.file.w + "×" + t.file.h + " · " + fmtT(t.file.dur) : "";
+    const m = t.editor.media;
+    if (why === "error") infoEl.textContent = "can't read this " + (t.file ? KIND_WORD[t.file.kind] : "file") + " here";
+    else if (t.file && m.videoWidth) infoEl.textContent = m.videoWidth + "×" + m.videoHeight + (t.editor.stills ? "" : " · " + fmtT(t.editor.dur));
     onChange(why);
   });
   t.setFile = (f) => {
@@ -1078,23 +1352,24 @@ function makeTool(name, inputBox, editorBox, infoEl, onFile, onChange) {
       inputBox.append(r);
       return;
     }
-    const vids = files.filter((f) => f.kind === "video");
+    const vids = files.filter((f) => t.kinds.includes(f.kind));
+    const what = t.kinds.length > 1 ? "a video, GIF or picture" : "a video";
     const box = el("div", { class: "field" });
     if (vids.length) {
-      box.append(el("span", { class: "cap", text: "Pick a video" }));
+      box.append(el("span", { class: "cap", text: "Pick " + what }));
       const g = el("div", { class: "pickgrid" });
       for (const f of vids.slice(0, 6)) { const r = fileRow(f, { actions: false, tag: "button" }); r.onclick = () => t.setFile(f); g.append(r); }
       box.append(g);
       box.append(el("button", { type: "button", class: "small", style: "justify-self:start", onclick: () => pickFromDevice(t) }, "Open another from this device"));
     } else {
-      box.append(el("label", { class: "drop", onclick: (e) => { e.preventDefault(); pickFromDevice(t); } }, el("strong", { text: "Open a video" }), el("p", {}, "Tap to pick or drop it here", el("span", { class: "fine-only", text: ", or paste it with Ctrl+V" }), ". Or download one in the Download tab first.")));
+      box.append(el("label", { class: "drop", onclick: (e) => { e.preventDefault(); pickFromDevice(t); } }, el("strong", { text: "Open " + what }), el("p", {}, "Tap to pick or drop it here", el("span", { class: "fine-only", text: ", or paste it with Ctrl+V" }), ". Or paste a link in the Download tab.")));
     }
     inputBox.append(box);
   };
   return t;
 }
 function changeMenu(t, anchor) {
-  const vids = files.filter((f) => f.kind === "video" && f !== t.file);
+  const vids = files.filter((f) => t.kinds.includes(f.kind) && f !== t.file);
   showMenu(anchor, [...(vids.length ? [{ label: "Your files" }] : []), ...vids.slice(0, 8).map((f) => ({ text: f.name.length > 34 ? f.name.slice(0, 32) + "…" : f.name, title: f.name, run: () => t.setFile(f) })), ...(vids.length ? ["-"] : []), { text: "Open from this device…", run: () => pickFromDevice(t) }]);
 }
 
@@ -1105,6 +1380,11 @@ function showGot(f) {
   if (!f) return;
   const box = $("gotFile"); box.textContent = "";
   const r = fileRow(f, { actions: false }); r.classList.add("input"); box.append(r);
+  const vid = f.kind === "video";
+  $("gotCompress").classList.toggle("hidden", !vid);
+  $("gotGif").textContent = f.kind === "gif" ? "Trim or shrink" : "Make a GIF";
+  $("gotGif").classList.toggle("primary", !vid);
+  $("gotSave").textContent = "Save " + KIND_WORD[f.kind];
 }
 $("gotCompress").onclick = () => got.file && sendTo(got.file, "compress");
 $("gotGif").onclick = () => got.file && sendTo(got.file, "gif");
@@ -1117,7 +1397,11 @@ function linkNote(kind) {
   const n = $("linkNote"); n.textContent = ""; n.className = "note";
   $("keepRow").classList.toggle("hidden", kind !== "desktop");
   if (kind === "desktop") { n.textContent = "Any site yt-dlp supports. It downloads on this computer, then opens here."; return; }
-  if (kind === "web") { n.textContent = "X / Twitter links download straight to this device. For TikTok or Instagram, save the video in its app, then open it below."; return; }
+  if (kind === "web") {
+    n.textContent = "Works with X posts, Discord files, Giphy, and any direct link to a video, GIF or picture. "
+      + (canCopyFiles ? "YouTube and Tenor links go through the chudkev helper on this computer." : "For TikTok or Instagram, save the video in its app, then open it below.");
+    return;
+  }
   n.append(el("p", { style: "margin:0 0 8px", text: "Links don't work inside Claude: the preview blocks outside requests. Use the hosted page instead, on any phone or computer." }));
   n.append(el("a", { href: HOSTED_URL, style: "color:var(--accent)", text: "Open chudkev" }));
   if (kind === "installable") n.append(el("button", { style: "margin-top:10px;display:flex", onclick: () => desk.install.request().catch(() => {}) }, "Or install as a desktop app (uses yt-dlp)"));
@@ -1132,11 +1416,20 @@ function rateOk() {
 }
 const linkSay = (t, bad) => { $("dlProg").classList.remove("hidden"); const x = $("dlText"); x.textContent = t; x.style.color = bad ? "var(--bad)" : ""; };
 const linkBar = (f) => { $("dlProg").querySelector("i").style.width = Math.round(f * 100) + "%"; };
-async function fetchWithProgress(url, label) {
-  const res = await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" });
-  if (!res.ok) throw new Error("the video server answered " + res.status);
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+async function fetchWithProgress(url, label, viaHelper) {
+  const res = viaHelper
+    ? await fetch(CLIP_HELPER + "/fetch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) })
+    : await fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" });
+  if (!res.ok) {
+    let msg = "the server answered " + res.status;
+    if (viaHelper) { const j = await res.json().catch(() => null); if (j && j.error) msg = j.error; }
+    throw new HttpError(res.status, msg);
+  }
   const total = +res.headers.get("content-length") || 0;
-  if (!res.body || !res.body.getReader) return await res.blob();
+  const ctype = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const typed = async (blob) => { const t = (await sniffType(blob)) || ctype || "application/octet-stream"; return new Blob([blob], { type: t }); };
+  if (!res.body || !res.body.getReader) return typed(await res.blob());
   const reader = res.body.getReader(), chunks = []; let n = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -1145,7 +1438,7 @@ async function fetchWithProgress(url, label) {
     if (total) linkBar(n / total);
     linkSay(label + " " + fmtMB(n) + (total ? " / " + fmtMB(total) : ""));
   }
-  return new Blob(chunks, { type: "video/mp4" });
+  return typed(new Blob(chunks));
 }
 function pickVariant(v) {
   const mp4 = (v.variants || []).filter((x) => /mp4/.test(x.content_type || x.url || ""));
@@ -1154,7 +1447,7 @@ function pickVariant(v) {
   const list = (ok.length ? ok : mp4).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
   return list.length ? list[0].url : v.url;
 }
-function downloaded(blob, name) { const f = addFile(blob, name, "download"); showGot(f); linkBar(1); linkSay("Done: " + name + " (" + fmtMB(blob.size) + ")"); }
+function downloaded(blob, name) { const f = addFile(blob, name, "download"); showGot(f); linkBar(1); linkSay("Done: " + name + " (" + fmtMB(blob.size) + ")"); return f; }
 async function getTweetVideo(url) {
   const m = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/[^/]+\/status(?:es)?\/(\d+)/i.exec(url);
   if (!m) { linkSay("Only X / Twitter links work here. For other sites, save the video in its app and open it below.", true); return; }
@@ -1182,13 +1475,126 @@ async function getTweetVideo(url) {
   linkSay("This post has " + vids.length + " videos. Pick one:");
   vids.forEach((v, i) => box.append(el("button", { type: "button", onclick: () => go(i) }, "Video " + (i + 1) + (v.duration ? " · " + Math.round(v.duration) + " s" : ""))));
 }
+/* ---------- any link: Discord files, direct media links, Giphy, Tenor, YouTube ---------- */
+const EXT_FOR = { "image/gif": ".gif", "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/avif": ".avif", "image/heic": ".heic", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov" };
+function nameFromUrl(url, type) {
+  let n = "";
+  try { n = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() || ""); } catch (_) {}
+  n = n.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80);
+  const ext = EXT_FOR[type] || "";
+  if (!n) n = "link";
+  if (ext && !n.toLowerCase().endsWith(ext) && !(ext === ".jpg" && /\.jpe?g$/i.test(n))) n = n.replace(/\.[a-z0-9]{2,4}$/i, "") + ext;
+  return n;
+}
+const YT_RE = /^https?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch|shorts\/|live\/|embed\/)|youtu\.be\/)/i;
+const X_RE = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/[^/]+\/status/i;
+let ytJob = null;
+async function helperJson(path, body) {
+  let r;
+  try { r = await fetch(CLIP_HELPER + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); }
+  catch (_) { throw new Error("the chudkev helper isn't answering on this computer"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || "the helper said " + r.status);
+  return j;
+}
+async function getLink(url) {
+  if (X_RE.test(url)) return getTweetVideo(url);
+  if (ytJob) { helperJson("/yt/cancel/" + ytJob, {}).catch(() => {}); ytJob = null; }
+  const wait = rateOk();
+  if (wait) { linkSay("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
+  $("vidPick").classList.add("hidden");
+  if (YT_RE.test(url)) return getYouTube(url);
+  let u = url;
+  const gm = /^https?:\/\/(?:www\.)?giphy\.com\/(?:gifs|stickers|embed)\/(?:[^/?#]*-)?([A-Za-z0-9]+)(?:[/?#]|$)/i.exec(url);
+  if (gm) u = "https://i.giphy.com/" + gm[1] + ".gif";
+  const tenorPage = /^https?:\/\/(?:www\.)?tenor\.com\//i.test(u);
+  if (tenorPage && !canCopyFiles) { linkSay("Tenor page links can't be read by a web page. Open the GIF, right-click it and copy the image address (a media.tenor.com link), then paste that here.", true); return; }
+  linkBar(0); linkSay("Downloading…");
+  let blob = null, viaHelper = tenorPage;
+  try {
+    blob = await fetchWithProgress(u, "Downloading", viaHelper);
+  } catch (e) {
+    if (e instanceof HttpError) {
+      const discord = /discord(app)?\.(com|net)/i.test(u);
+      linkSay(discord && (e.status === 404 || e.status === 403) ? "That Discord link has expired. Copy a fresh link from Discord." : "Download failed: " + e.message, true);
+      return;
+    }
+    if (viaHelper || !canCopyFiles) {
+      linkSay(viaHelper ? "Download failed: " + (e.message || e) : "Couldn't download that. Either the link is wrong or the site doesn't let other pages download its files. Save it from the site, then open it below.", true);
+      return;
+    }
+    viaHelper = true;   // the site blocks web pages (CORS): fetch it through the helper on this computer
+    try { blob = await fetchWithProgress(u, "Downloading", true); }
+    catch (e2) { linkSay("Download failed: " + (e2.message || e2), true); return; }
+  }
+  if (blob.type === "text/html" && !viaHelper && canCopyFiles) {
+    try { blob = await fetchWithProgress(u, "Downloading", true); } catch (e) { linkSay("Download failed: " + (e.message || e), true); return; }
+  }
+  if (!/^(video|image)\//.test(blob.type)) {
+    linkSay(blob.type === "text/html" ? "That link is a web page, not a video, GIF or picture." + (canCopyFiles ? " The helper found nothing to download on it." : " Paste a direct link to the file instead.") : "That link isn't a video, GIF or picture.", true);
+    return;
+  }
+  downloaded(blob, nameFromUrl(u, blob.type));
+}
+function parseClock(v) {
+  v = String(v || "").trim(); if (!v) return NaN;
+  if (/^\d+(\.\d+)?$/.test(v)) return +v;
+  const p = v.split(":").map(Number); if (p.some((x) => !isFinite(x))) return NaN;
+  return p.reduce((a, x) => a * 60 + x, 0);
+}
+const clock = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0"); };
+async function getYouTube(url) {
+  if (!canCopyFiles) { linkSay("YouTube links only work on a computer with the chudkev helper installed. On a phone, use a YouTube download app, then open the video below.", true); return; }
+  linkBar(0); linkSay("Looking up the video…");
+  let info;
+  try { info = await helperJson("/yt/info", { url }); }
+  catch (e) { linkSay(e.message, true); return; }
+  const dur = info.duration || 0;
+  if (dur && dur <= 600) return ytFetch(url, 0, dur, info.title);
+  // Longer than 10 minutes: pick a part (YouTube's ?t= sets the start).
+  let t0 = 0; try { const t = new URL(url).searchParams.get("t") || ""; t0 = parseFloat(t.replace(/s$/, "")) || 0; } catch (_) {}
+  const box = $("vidPick"); box.textContent = ""; box.classList.remove("hidden");
+  const inA = el("input", { type: "text", value: clock(t0), "aria-label": "Start", style: "width:96px" });
+  const inB = el("input", { type: "text", value: clock(Math.min(dur || t0 + 60, t0 + 60)), "aria-label": "End", style: "width:96px" });
+  const go = el("button", { type: "button", class: "primary", onclick: () => {
+    const a = parseClock(inA.value), b = parseClock(inB.value);
+    if (!(a >= 0) || !(b > a)) { linkSay("Type the start and end like 1:05 or 12:30.", true); return; }
+    if (b - a > 600) { linkSay("Pick at most 10 minutes.", true); return; }
+    if (dur && a >= dur) { linkSay("The video is only " + clock(dur) + " long.", true); return; }
+    box.classList.add("hidden"); ytFetch(url, a, dur ? Math.min(b, dur) : b, info.title);
+  } }, "Get this part");
+  box.append(el("span", { class: "hint", text: "From" }), inA, el("span", { class: "hint", text: "to" }), inB, go);
+  linkSay((info.title || "This video") + " is " + clock(dur) + " long. Pick the part you want (at most 10 minutes):");
+}
+async function ytFetch(url, a, b, title) {
+  linkBar(0); linkSay("Getting it from YouTube…");
+  let job;
+  try {
+    job = (await helperJson("/yt/clip", { url, sections: [{ start: a, end: b, speed: 1, mode: "tempo" }], target: "best", audio: true, copy: false })).job;
+  } catch (e) { linkSay(e.message, true); return; }
+  ytJob = job;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 600));
+    if (ytJob !== job) return;
+    let st;
+    try { st = await helperJson("/yt/job/" + job, {}); } catch (e) { linkSay(e.message, true); ytJob = null; return; }
+    if (st.state === "done") break;
+    if (st.state === "error" || st.state === "cancelled") { ytJob = null; if (st.state === "error") linkSay(st.error || "The helper couldn't get the video.", true); return; }
+    linkBar(st.progress || 0);
+    linkSay((st.state === "encoding" ? "Making the MP4 " : "Getting it from YouTube ") + Math.round((st.progress || 0) * 100) + "%");
+  }
+  ytJob = null;
+  const st = await helperJson("/yt/job/" + job, {});
+  try { downloaded(await fetchWithProgress(CLIP_HELPER + "/file/" + encodeURIComponent(st.name), "Opening"), st.name); }
+  catch (e) { linkSay("Couldn't open the finished video: " + (e.message || e), true); }
+}
 $("linkIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("linkGo").click(); });
 async function findTool(name) { const r = await desk.childProcess.exec('PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"; command -v ' + name); return r.code === 0 ? r.stdout.trim().split("\n")[0] : ""; }
 let dlProc = null;
 $("linkGo").onclick = async () => {
   const url = $("linkIn").value.trim();
   if (!/^https?:\/\/\S+$/i.test(url)) { linkSay("Paste a full link that starts with https://", true); return; }
-  if (linkMode !== "desktop") { $("linkGo").disabled = true; try { await getTweetVideo(url); } finally { $("linkGo").disabled = false; } return; }
+  if (linkMode !== "desktop") { $("linkGo").disabled = true; try { await getLink(url); } finally { $("linkGo").disabled = false; } return; }
   const wait = rateOk();
   if (wait) { linkSay("Limit is 10 links a minute. Try again in " + wait + " s.", true); return; }
   if (dlProc) { dlProc.kill().catch(() => {}); dlProc = null; }
@@ -1301,7 +1707,7 @@ const compress = makeTool("compress", $("cInput"), $("cEditor"), $("cInfo"), (f)
   $("cResult").classList.add("hidden"); $("cErr").classList.add("hidden");
   if (f && !f.probe) probe(f).then(() => { if (compress.file === f) updatePlan(); }).catch((e) => { if (compress.file === f) { f.probeErr = e.message; updatePlan(); } });
   updatePlan();
-}, () => updatePlan());
+}, () => updatePlan(), ["video"]);
 sizeChips($("cSize"), [{ v: 10, label: "10 MB", sub: "Discord" }, { v: 25, label: "25 MB" }, { v: 50, label: "50 MB", sub: "Nitro Basic" }, { v: 500, label: "500 MB", sub: "Nitro" }], CS, "sizeMB", () => updatePlan());
 chipGroup($("cFps"), [15, 24, 30, 60].map((v) => ({ v, label: String(v) })).concat([{ v: 0, label: "Source" }]), () => CS.fps, (v) => { CS.fps = v; updatePlan(); });
 chipGroup($("cAudio"), [{ v: true, label: "Keep" }, { v: false, label: "Mute" }], () => CS.audio, (v) => { CS.audio = v; updatePlan(); });
@@ -1437,9 +1843,66 @@ const S = { fps: 24, width: 0, sizeMB: 10, quality: "balanced", dither: "ordered
 let worker = null, cancelled = false, gBusy = false;
 function newWorker() { if (worker) worker.terminate(); worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }))); S.cap = null; }
 newWorker();
-const gif = makeTool("gif", $("gInput"), $("gEditor"), $("gInfo"), () => { $("gResult").classList.add("hidden"); $("gErr").classList.add("hidden"); S.cap = null; gifStats(); }, () => gifStats());
+const gif = makeTool("gif", $("gInput"), $("gEditor"), $("gInfo"), (f) => {
+  $("gResult").classList.add("hidden"); $("gErr").classList.add("hidden"); S.cap = null;
+  gif.slides = f && f.kind === "image" ? [f] : []; renderSlides(); gifStats();
+}, (why) => { if (why === "ready") matchSourceFps(); gifStats(); }, ["video", "gif", "image"]);
+gif.slides = [];
+S.secs = 1;
+/* pictures: one makes a still GIF, several make a slideshow */
+const slidesBox = el("div", { class: "slides hidden" });
+$("gEditor").append(slidesBox);
+gif.setSlides = (list) => {
+  if (!gif.file || gif.file.kind !== "image") return;
+  if (!list.length) { gif.setFile(null); return; }
+  if (list[0] !== gif.file) { const keep = list.slice(); gif.setFile(list[0]); gif.slides = keep; }
+  else gif.slides = list;
+  S.cap = null; renderSlides(); gif.editor.load(gif.file, gif.slides, S.secs); gifStats();
+};
+gif.addSlides = (fileList) => {
+  const ims = [...fileList].filter((f) => isImageFile(f) && f.type !== "image/gif");
+  if (ims.length < fileList.length) say("Only still pictures can go in a slideshow.");
+  if (!ims.length) return;
+  const added = ims.map((f) => addFile(f, pastedName(f), "device"));
+  gif.setSlides([...gif.slides, ...added]);
+};
+let secsChips = null;
+function renderSlides() {
+  const on = !!gif.file && gif.file.kind === "image";
+  slidesBox.classList.toggle("hidden", !on); slidesBox.textContent = "";
+  if (!on) return;
+  const strip = el("div", { class: "strip" });
+  gif.slides.forEach((f, i) => {
+    const sl = el("div", { class: "sl", title: f.name }); sl.style.backgroundImage = "url(" + f.url + ")";
+    if (gif.slides.length > 1) sl.append(el("button", { type: "button", "aria-label": "Take out " + f.name, title: "Take it out", onclick: () => gif.setSlides(gif.slides.filter((_, j) => j !== i)) }, "×"));
+    strip.append(sl);
+  });
+  strip.append(el("button", { type: "button", class: "small", onclick: () => pickFromDevice("slides") }, "+ Add pictures"));
+  slidesBox.append(strip);
+  if (gif.slides.length > 1) {
+    const box = el("div", { class: "chips" });
+    secsChips = chipGroup(box, [0.5, 1, 2, 3, 5].map((v) => ({ v, label: v + " s" })), () => S.secs, (v) => { S.secs = v; gif.setSlides(gif.slides); });
+    slidesBox.append(el("div", { class: "field" }, el("span", { class: "cap", text: "Each picture shows for" }), box));
+    slidesBox.append(el("p", { class: "hint", text: "Pictures of a different shape than the first one get white bars." }));
+  } else slidesBox.append(el("p", { class: "hint", text: "One picture makes a still GIF, which Discord lets you favourite like any other GIF. Add more pictures to make a slideshow." }));
+}
+// A GIF or animated picture keeps its own speed: pick the frame rate closest to it.
+const FPS_CHOICES = [10, 15, 20, 24, 30, 50];
+let gFpsChips = null;
+function matchSourceFps() {
+  const ed = gif.editor;
+  if (!gif.file || ed.stills) return;
+  if (gif.file.kind === "video" || !ed.fp.frames.length) {   // back to your own choice after a GIF changed it
+    if (S.userFps && S.fps !== S.userFps) { S.fps = S.userFps; if (gFpsChips) gFpsChips.sync(); }
+    return;
+  }
+  if (!S.userFps) S.userFps = S.fps;
+  const src = ed.fp.frames.length / ed.dur;
+  S.fps = FPS_CHOICES.reduce((a, b) => (Math.abs(b - src) < Math.abs(a - src) ? b : a));
+  if (gFpsChips) gFpsChips.sync();
+}
 sizeChips($("gSize"), [{ v: 4, label: "4 MB" }, { v: 10, label: "10 MB", sub: "Discord" }, { v: 25, label: "25 MB" }, { v: 0, label: "No limit" }], S, "sizeMB", () => gifStats());
-chipGroup($("gFps"), [10, 15, 20, 24, 30, 50].map((v) => ({ v, label: String(v) })), () => S.fps, (v) => { S.fps = v; gifStats(); });
+gFpsChips = chipGroup($("gFps"), FPS_CHOICES.map((v) => ({ v, label: String(v) })), () => S.fps, (v) => { S.fps = S.userFps = v; gifStats(); });
 chipGroup($("gW"), [320, 480, 640, 800].map((v) => ({ v, label: String(v) })).concat([{ v: 0, label: "Source" }]), () => S.width, (v) => { S.width = v; gifStats(); });
 const QH = { smooth: "Most detail and colour accuracy. Bigger files.", balanced: "Skips tiny frame-to-frame noise and compresses harder. Looks almost the same as Smooth, about 20–30% smaller.", compact: "Smallest files. Fine detail gets slightly streaky." };
 chipGroup($("gQ"), ["smooth", "balanced", "compact"].map((v) => ({ v, label: v[0].toUpperCase() + v.slice(1) })), () => S.quality, (v) => { S.quality = v; $("gQHint").textContent = QH[v]; });
@@ -1450,12 +1913,21 @@ function gifStats() {
   const ed = gif.editor, st = $("gEst"); st.textContent = "";
   $("gGo").disabled = !(gif.file && ed.ready) || gBusy;
   const lw = $("gLong"); lw.classList.add("hidden"); lw.textContent = "";
-  if (gif.file && ed.failed) { st.append(el("span", { style: "color:var(--bad)", text: "This browser can't play this video, so it can't make a GIF from it. HEVC (H.265) needs a hardware decoder: try Safari, Edge, or Chrome on a newer GPU." })); return; }
+  $("gGo").textContent = gif.file && gif.file.kind === "gif" ? "Make the new GIF" : "Create GIF";
+  $("gFpsField").classList.toggle("hidden", !!(gif.file && ed.stills));
+  if (gif.file && ed.failed) {
+    const why = gif.file.kind === "video" ? "This browser can't play this video, so it can't make a GIF from it. HEVC (H.265) needs a hardware decoder: try Safari, Edge, or Chrome on a newer GPU."
+      : "Couldn't read this " + KIND_WORD[gif.file.kind] + ": " + ((ed.fp.err && ed.fp.err.message) || "unknown problem") + ".";
+    st.append(el("span", { style: "color:var(--bad)", text: why })); return;
+  }
   if (!gif.file || !ed.ready) return;
   const [a, b] = ed.range, v = ed.video, len = b - a;
   const w = S.width ? Math.min(S.width, v.videoWidth) : v.videoWidth, h = Math.round(v.videoHeight * w / v.videoWidth);
-  for (const [k, val] of [["length", fmtT(len)], ["frames", Math.max(1, Math.floor(len * Math.min(S.fps, 50) + 1e-6))], ["up to", w + "×" + h]]) st.append(el("span", null, k + " ", el("b", { text: String(val) })));
-  if (len > 20) {
+  const rows = ed.stills
+    ? [["pictures", gif.slides.length], ...(gif.slides.length > 1 ? [["length", fmtT(len)]] : []), ["up to", w + "×" + h]]
+    : [["length", fmtT(len)], ["frames", Math.max(1, Math.floor(len * Math.min(S.fps, 50) + 1e-6))], ["up to", w + "×" + h]];
+  for (const [k, val] of rows) st.append(el("span", null, k + " ", el("b", { text: String(val) })));
+  if (len > 20 && !ed.stills) {
     lw.append(document.createTextNode("That's " + Math.round(len) + " s. GIFs this long come out huge or blurry; 3–15 s works best. "));
     lw.append(el("button", { type: "button", class: "small", onclick: () => ed.set(a, Math.min(b, a + 10)) }, "Use 10 s from the start"));
     lw.classList.remove("hidden");
@@ -1489,7 +1961,7 @@ async function capture(vid, key, a, b, fps, wantW) {
   for (let i = 0; i < n; i++) {
     if (cancelled) throw new Error("cancelled");
     await seek(vid, Math.min(vid.duration - 0.001, a + i / fps + 0.0005));
-    ctx.drawImage(vid, 0, 0, w, h);
+    ctx.drawImage(vid.canvas || vid, 0, 0, w, h);
     const buf = ctx.getImageData(0, 0, w, h).data.buffer;
     worker.postMessage({ type: "frame", buf }, [buf]);
     if ((i & 1) === 0) gProg("Reading frames " + (i + 1) + " / " + n, (i + 1) / n * 0.35);
@@ -1502,9 +1974,10 @@ $("gCancel").onclick = () => { cancelled = true; newWorker(); };
 $("gGo").onclick = async () => {
   const f = gif.file, ed = gif.editor; if (!f || !ed.ready || gBusy) return;
   cancelled = false; gBusy = true; $("gGo").disabled = true; $("gErr").classList.add("hidden");
-  const [a, b] = ed.range, fps = Math.min(S.fps, 50);
+  const [a, b] = ed.range, fps = ed.stills ? 1 / S.secs : Math.min(S.fps, 50);
+  const key = "f" + f.id + (ed.stills ? "|s" + gif.slides.map((x) => x.id).join(",") + "|" + S.secs : "");
   try {
-    const capR = await capture(ed.video, "f" + f.id, a, b, fps, S.width);
+    const capR = await capture(ed.video, key, a, b, fps, S.width);
     gProg("Encoding…", 0.38);
     const target = S.sizeMB ? Math.floor(S.sizeMB * 1e6 * 0.98) : 0;
     const result = await new Promise((res, rej) => {
@@ -1524,11 +1997,12 @@ $("gGo").onclick = async () => {
 };
 function showGifResult(src, r, capR) {
   const inf = r.info;
-  const out = addFile(new Blob([r.gif], { type: "image/gif" }), baseName(src.name) + ".gif", "gif");
+  const out = addFile(new Blob([r.gif], { type: "image/gif" }), baseName(src.name) + (src.kind === "gif" ? " (edited)" : "") + ".gif", "gif");
   $("gResult").classList.remove("hidden");
   $("gImg").src = out.url;
   const st = $("gStats"); st.textContent = "";
-  for (const [k, v] of [["size", fmtMB(inf.size)], ["dims", inf.w + "×" + inf.h], ["fps", inf.fps], ["frames", inf.frames], ["colours", inf.colors]]) st.append(el("span", null, k + " ", el("b", { text: String(v) })));
+  const rows = [["size", fmtMB(inf.size)], ["dims", inf.w + "×" + inf.h], ...(inf.frames > 1 && !gif.editor.stills ? [["fps", inf.fps]] : []), ["frames", inf.frames], ["colours", inf.colors]];
+  for (const [k, v] of rows) st.append(el("span", null, k + " ", el("b", { text: String(v) })));
   const pill = $("gPill"); pill.textContent = "";
   pill.append(el("span", inf.missed ? { class: "pill bad", text: "over " + S.sizeMB + " MB: shorten it" } : S.sizeMB ? { class: "pill ok", text: "fits " + S.sizeMB + " MB" } : { class: "pill", text: fmtMB(inf.size) }));
   const notes = [];
